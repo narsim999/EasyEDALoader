@@ -35,6 +35,12 @@ namespace EasyEDA_Loader {
     /// </summary>
     public string PlacementMode { get; set; } = "Cursor";
 
+    /// <summary>
+    /// Draw EasyEDA polygon pads (a round pad inside a copper area of the exact outline, with
+    /// matching mask and paste openings). Off: parts with polygon pads are refused.
+    /// </summary>
+    public bool PolygonPads { get; set; }
+
     /// <summary>JLCPCB's feeder-loading fee per Extended part, in USD (Economic assembly).</summary>
     public double ExtendedPartFee { get; set; } = 3.0;
 

@@ -8,7 +8,7 @@ namespace EasyEDA_Loader {
   /// </summary>
   public static class ImportPreview {
     /// <summary>A short line for the results list and preview, e.g. "Uses your NMOS template".</summary>
-    public static string Describe(ComponentInfo component, PartFacts facts, bool useTemplates) {
+    public static string Describe(ComponentInfo component, PartFacts facts, bool useTemplates, bool polygonPads) {
       if (component == null) {
         return "No EasyEDA symbol/footprint";
       }
@@ -22,7 +22,7 @@ namespace EasyEDA_Loader {
       if (footprint == null) {
         return "Can't add: no footprint";
       }
-      string pad = FootprintRules.UnsupportedPad(footprint);
+      string pad = FootprintCheck.UnsupportedPad(footprint, polygonPads);
       if (pad != null) {
         return "Can't add: " + pad;
       }

@@ -166,17 +166,21 @@ namespace EasyEDA_Loader {
                                             string description, bool include3d, string lcsc,
                                             ImportSummary summary, CancellationToken token, out bool changed) {
       changed = false;
-      string unsupported = FootprintCheck.UnsupportedPad(eeFootprint);
+      string unsupported = FootprintCheck.UnsupportedPad(eeFootprint, _settings.PolygonPads);
       if (unsupported != null) {
         throw new InvalidOperationException($"Footprint {name}: {unsupported}. The part was not imported.");
       }
       var reference = new EeFootprintContext { Box = eeFootprint.BoundingBox, Layers = eeFootprint.Layers };
       reference.UseFootprintOrigin(eeFootprint);
       var expected = FootprintCheck.Expected(eeFootprint, reference);
+      var expectedRegions = FootprintCheck.ExpectedRegions(eeFootprint, reference);
+      string Difference(IPCB_LibComponent footprint, bool sizes) =>
+          FootprintCheck.Compare(expected, FootprintCheck.Actual(footprint), sizes) ??
+          FootprintCheck.CompareRegions(expectedRegions, FootprintCheck.ActualRegions(footprint));
 
       var existing = pcbLib.GetComponentByName(name);
       if (existing != null) {
-        string difference = FootprintCheck.Compare(expected, FootprintCheck.Actual(existing), sizes: true);
+        string difference = Difference(existing, sizes: true);
         if (difference == null) {
           return name;
         }
@@ -187,7 +191,7 @@ namespace EasyEDA_Loader {
         name = own;
         existing = pcbLib.GetComponentByName(name);
         if (existing != null) {
-          if (FootprintCheck.Compare(expected, FootprintCheck.Actual(existing), sizes: true) == null) {
+          if (Difference(existing, sizes: true) == null) {
             return name;
           }
           throw new InvalidOperationException(
@@ -224,8 +228,9 @@ namespace EasyEDA_Loader {
       }
       changed = true;
 
-      // Read the pads back: a pad that failed to be created must not leave a footprint behind.
-      string problem = FootprintCheck.Compare(expected, FootprintCheck.Actual(libComp), sizes: false);
+      // Read the pads (and polygon pad areas) back: anything that failed to be created must not
+      // leave a footprint behind.
+      string problem = Difference(libComp, sizes: false);
       if (problem != null) {
         pcbLib.RemoveComponent(ref libComp);
         throw new InvalidOperationException(

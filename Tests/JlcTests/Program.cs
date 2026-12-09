@@ -311,5 +311,121 @@ Check("category names", LibraryCatalog.CategoryNames().First() == LibraryCatalog
       LibraryCatalog.CategoryNames().Count(c => c == "Diodes") == 1);
 Check("class of stored", LibraryCatalog.ClassOf("Extended Part") == "Extended" && LibraryCatalog.ClassOf(null) == null);
 
+// -------------------------------------------------------------------------------------------------
+// Polygon pads (live EasyEDA footprint of C49353146, PDFN3333-8 dual MOSFET: pads 5 and 6 are
+// polygons joining each drain pad with its pins)
+// -------------------------------------------------------------------------------------------------
+var footprint = JObject.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Data", "easyeda_polygon_pads.json")));
+const double Unit = 0.254;  // EasyEDA unit in mm
+double originX = (double)footprint["head"]["x"] * Unit, originY = (double)footprint["head"]["y"] * Unit;
+Pt Altium(double x, double y) => new Pt(x * Unit - originX, originY - y * Unit);
+PadGeometry ParsePad(string text) {
+  var f = text.Split('~');
+  double D(int i) => double.Parse(f[i], System.Globalization.CultureInfo.InvariantCulture);
+  var centre = Altium(D(2), D(3));
+  var numbers = f[10].Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(v => double.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToList();
+  return new PadGeometry {
+    Shape = f[1],
+    X = centre.X,
+    Y = centre.Y,
+    XSize = D(4) * Unit,
+    YSize = D(5) * Unit,
+    Number = f[8].Trim(),
+    HasHole = D(9) > 0,
+    Rotation = D(11),
+    Points = f[1] == "POLYGON" ? Enumerable.Range(0, numbers.Count / 2).Select(i => Altium(numbers[2 * i], numbers[2 * i + 1])).ToList() : new List<Pt>(),
+  };
+}
+List<PadGeometry> Fresh() => footprint["pads"].Select(t => ParsePad((string)t)).ToList();
+var pads = Fresh();
+var pad5 = pads.Single(p => p.Number == "5");
+var pad6 = pads.Single(p => p.Number == "6");
+Check("polygon footprint passes", PolygonPads.Check(pads) == null, PolygonPads.Check(pads));
+foreach (var pad in new[] { pad5, pad6 }) {
+  var (plan, problem) = PolygonPads.Plan(pad);
+  Check($"pad {pad.Number} plan", plan != null, problem);
+  Check($"pad {pad.Number} anchor inside", PolygonPads.Contains(plan.Outline, plan.AnchorX, plan.AnchorY) &&
+        PolygonPads.DistanceToOutline(plan.Outline, plan.AnchorX, plan.AnchorY) > plan.AnchorDiameter / 2,
+        $"{plan.AnchorDiameter}");
+  Check($"pad {pad.Number} anchor size", plan.AnchorDiameter >= 0.3 && plan.AnchorDiameter <= Math.Min(pad.XSize, pad.YSize), $"{plan.AnchorDiameter}");
+  Check($"pad {pad.Number} duplicates removed", plan.Outline.Count < pad.Points.Count && plan.Outline.Count >= 70, $"{plan.Outline.Count}");
+  Check($"pad {pad.Number} simple", PolygonPads.IsSimple(plan.Outline));
+}
+// The two drains are 0.25 mm apart and each 0.4 mm from the gate/source pads, as in the datasheet land pattern.
+double gap = pad5.Points.Min(p => p.X) - pad6.Points.Max(p => p.X);
+Check("drain gap", Math.Abs(gap - 0.2497) < 0.001, $"{gap}");
+// Areas and corner counts computed independently (Python shoelace on the raw data): 74 corners each.
+Check("pad 5 area", Math.Abs(Math.Abs(PolygonPads.Area(PolygonPads.Clean(pad5.Points))) - 3.0598180) < 1e-6);
+Check("pad 6 area", Math.Abs(Math.Abs(PolygonPads.Area(PolygonPads.Clean(pad6.Points))) - 3.0585067) < 1e-6);
+Check("corner counts", PolygonPads.Clean(pad5.Points).Count == 74 && PolygonPads.Clean(pad6.Points).Count == 74);
+
+pads = Fresh();
+pads.Single(p => p.Number == "6").Points = pad6.Points.Select(p => new Pt(p.X + 0.3, p.Y)).ToList();
+Check("polygons overlapping refused", PolygonPads.Check(pads)?.Contains("would touch pad") == true, PolygonPads.Check(pads));
+pads = Fresh();
+pads.Single(p => p.Number == "6").Points = pad6.Points.Select(p => new Pt(p.X + gap, p.Y)).ToList();
+Check("polygons just touching refused", PolygonPads.Check(pads) != null, PolygonPads.Check(pads));
+pads = Fresh();
+pads.Single(p => p.Number == "1").Y = pad6.Points.Max(p => p.Y);
+Check("polygon touching a rect pad refused", PolygonPads.Check(pads)?.Contains("touch pad 1") == true, PolygonPads.Check(pads));
+pads = Fresh();
+pads.Single(p => p.Number == "1").Bottom = true;
+pads.Single(p => p.Number == "1").Y = pad6.Y;
+Check("pad on the other side ignored", PolygonPads.Check(pads) == null, PolygonPads.Check(pads));
+pads = Fresh();
+pads.Add(new PadGeometry { Number = "5", Shape = "RECT", X = pad5.X, Y = pad5.Y, XSize = 1, YSize = 1 });
+Check("same number may overlap", PolygonPads.Check(pads) == null, PolygonPads.Check(pads));
+pads = Fresh();
+pads.Single(p => p.Number == "5").X += 3;
+Check("centre outside outline refused", PolygonPads.Check(pads)?.Contains("centre lies outside") == true, PolygonPads.Check(pads));
+pads = Fresh();
+pads.Single(p => p.Number == "5").HasHole = true;
+Check("polygon with hole refused", PolygonPads.Check(pads)?.Contains("hole") == true);
+
+PadGeometry Poly(params double[] xy) => new PadGeometry {
+  Number = "9",
+  Shape = "POLYGON",
+  XSize = 1,
+  YSize = 1,
+  Points = Enumerable.Range(0, xy.Length / 2).Select(i => new Pt(xy[2 * i], xy[2 * i + 1])).ToList(),
+};
+var bowtie = Poly(0, 0, 4, 2, 4, 0, 0, 3);
+bowtie.X = 0.4;
+bowtie.Y = 1.2;
+Check("self-crossing refused", PolygonPads.Plan(bowtie).Problem?.Contains("crosses itself") == true, PolygonPads.Plan(bowtie).Problem);
+var line = Poly(0, 0, 1, 0, 2, 0);
+Check("no area refused", PolygonPads.Plan(line).Problem != null);
+var two = Poly(0, 0, 1, 1, 0, 0);
+Check("two corners refused", PolygonPads.Plan(two).Problem?.Contains("three corners") == true);
+var thin = Poly(-1, -0.01, 1, -0.01, 1, 0.01, -1, 0.01);
+Check("too thin for anchor refused", PolygonPads.Plan(thin).Problem?.Contains("too narrow") == true);
+var spike = Poly(0, 0, 2, 0, 2, 2, 1, 2, 1, -1, 1, 2, 0, 2);
+spike.X = 0.5;
+spike.Y = 1;
+Check("folded-back spike refused", !PolygonPads.IsSimple(PolygonPads.Clean(spike.Points)));
+var square = Poly(0, 0, 2, 0, 2, 2, 0, 2, 0, 0, 0, 0);
+square.X = 1;
+square.Y = 1;
+Check("closing corner removed", PolygonPads.Clean(square.Points).Count == 4);
+Check("square anchor", Math.Abs(PolygonPads.Plan(square).Plan.AnchorDiameter - 1.0) < 1e-9, $"{PolygonPads.Plan(square).Plan?.AnchorDiameter}");
+
+var outline = PolygonPads.Clean(pad5.Points);
+var shifted = outline.Skip(7).Concat(outline.Take(7)).ToList();
+Check("same outline shifted", PolygonPads.SameOutline(outline, shifted, 0.002));
+Check("same outline reversed", PolygonPads.SameOutline(outline, Enumerable.Reverse(shifted).ToList(), 0.002));
+Check("moved outline differs", !PolygonPads.SameOutline(outline, outline.Select(p => new Pt(p.X + 0.01, p.Y)).ToList(), 0.002));
+Check("missing corner differs", !PolygonPads.SameOutline(outline, outline.Skip(1).ToList(), 0.002));
+
+var rect = PolygonPads.Outline(new PadGeometry { Shape = "RECT", X = 1, Y = 1, XSize = 2, YSize = 1, Rotation = 90 });
+Check("rect rotated", Math.Abs(rect.Max(p => p.Y) - 2) < 1e-9 && Math.Abs(rect.Max(p => p.X) - 1.5) < 1e-9);
+var oval = PolygonPads.Outline(new PadGeometry { Shape = "OVAL", XSize = 3, YSize = 1 });
+Check("obround covers its arcs", Enumerable.Range(0, 360).All(a => {
+  double t = a * Math.PI / 180;
+  return PolygonPads.Contains(oval, 1 + 0.5 * Math.Cos(t), 0.5 * Math.Sin(t)) && PolygonPads.Contains(oval, -1 + 0.5 * Math.Cos(t), 0.5 * Math.Sin(t));
+}));
+Check("obround length", Math.Abs(oval.Max(p => p.X) - 1.5) < 0.01 && Math.Abs(oval.Max(p => p.Y) - 0.5) < 0.01);
+var round = PolygonPads.Outline(new PadGeometry { Shape = "ELLIPSE", XSize = 1, YSize = 1 });
+Check("round pad covers its circle", Enumerable.Range(0, 360).All(a => PolygonPads.Contains(round, 0.5 * Math.Cos(a * Math.PI / 180), 0.5 * Math.Sin(a * Math.PI / 180))));
+
 Console.WriteLine($"{passes} passed, {failures} failed");
 return failures == 0 ? 0 : 1;

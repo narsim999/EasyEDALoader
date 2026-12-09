@@ -24,19 +24,139 @@ namespace EasyEDA_Loader {
           string.Format(CultureInfo.InvariantCulture, "{0} at ({1:0.###}, {2:0.###}) mm", Name, X, Y);
     }
 
-    /// <summary>The first pad the plugin cannot create exactly, described for the user, or null.</summary>
-    public static string UnsupportedPad(FootprintData footprint) => FootprintRules.UnsupportedPad(footprint);
+    /// <summary>A copper, solder mask or paste area: its layer and outline in mm from the footprint origin.</summary>
+    internal sealed class Region {
+      public uint Layer { get; set; }
+      public string LayerName { get; set; }
+      public List<Pt> Outline { get; set; }
+    }
 
-    /// <summary>The pads the footprint should have, from the EasyEDA data.</summary>
+    /// <summary>
+    /// The first pad the plugin cannot create exactly, described for the user, or null. With
+    /// polygon pads on, their outlines must also pass <see cref="PolygonPads.Check"/>.
+    /// </summary>
+    public static string UnsupportedPad(FootprintData footprint, bool polygonPads) {
+      string problem = FootprintRules.UnsupportedPad(footprint, polygonPads);
+      if (problem != null || !polygonPads || !Pads(footprint).Any(p => p.Shape == "POLYGON")) {
+        return problem;
+      }
+      var ctx = new EeFootprintContext { Box = footprint.BoundingBox, Layers = footprint.Layers };
+      ctx.UseFootprintOrigin(footprint);
+      return PolygonPads.Check(Geometry(footprint, ctx));
+    }
+
+    /// <summary>Every pad as the plugin draws it, in mm from the footprint origin.</summary>
+    public static List<PadGeometry> Geometry(FootprintData footprint, EeFootprintContext ctx) =>
+        Pads(footprint).Select(p => Geometry(p, ctx)).ToList();
+
+    public static PadGeometry Geometry(EeFootprintPad p, EeFootprintContext ctx) => new PadGeometry {
+      Number = (p.Number ?? "").Trim(),
+      Shape = p.Shape,
+      X = EeFootprintShape.ConvertX(p.CenterX, ctx),
+      Y = EeFootprintShape.ConvertY(p.CenterY, ctx),
+      XSize = p.Width,
+      YSize = p.Height,
+      Rotation = p.Rotation,
+      Bottom = ctx.Layers?.GetLayer(p.Layer ?? "")?.Name == "BottomLayer",
+      HasHole = p.HoleRadius > 0,
+      Points = (p.Points ?? new List<EePoint>())
+          .Select(q => new Pt(EeFootprintShape.ConvertX(q.X, ctx), EeFootprintShape.ConvertY(q.Y, ctx))).ToList(),
+    };
+
+    /// <summary>
+    /// The pads the footprint should have, from the EasyEDA data. A polygon pad is its round
+    /// anchor pad.
+    /// </summary>
     public static List<Pad> Expected(FootprintData footprint, EeFootprintContext ctx) =>
-        Centre(Pads(footprint).Select(p => new Pad {
-          Name = (p.Number ?? "").Trim(),
-          X = EeFootprintShape.ConvertX(p.CenterX, ctx),
-          Y = EeFootprintShape.ConvertY(p.CenterY, ctx),
-          XSize = p.Width,
-          YSize = p.Height,
-          Rotation = p.Rotation,
+        Centre(Geometry(footprint, ctx).Select(p => {
+          var plan = p.Shape == "POLYGON" ? PolygonPads.Plan(p).Plan : null;
+          return new Pad {
+            Name = p.Number,
+            X = p.X,
+            Y = p.Y,
+            XSize = plan?.AnchorDiameter ?? p.XSize,
+            YSize = plan?.AnchorDiameter ?? p.YSize,
+            Rotation = plan != null ? 0 : p.Rotation,
+          };
         }).ToList());
+
+    /// <summary>The copper, mask and paste areas the polygon pads need.</summary>
+    public static List<Region> ExpectedRegions(FootprintData footprint, EeFootprintContext ctx) {
+      var list = new List<Region>();
+      foreach (var pad in Geometry(footprint, ctx).Where(p => p.Shape == "POLYGON")) {
+        var (plan, problem) = PolygonPads.Plan(pad);
+        if (problem != null) {
+          throw new InvalidOperationException($"pad {pad.Number} {problem}");
+        }
+        foreach (var layer in PolygonLayers(pad.Bottom)) {
+          list.Add(new Region { Layer = new V7_Layer(layer).ID, LayerName = layer.ToString(), Outline = plan.Outline });
+        }
+      }
+      return list;
+    }
+
+    /// <summary>Copper, solder mask and paste of one side.</summary>
+    public static TLayerConstant[] PolygonLayers(bool bottom) => bottom
+        ? new[] { TLayerConstant.eBottomLayer, TLayerConstant.eBottomSolder, TLayerConstant.eBottomPaste }
+        : new[] { TLayerConstant.eTopLayer, TLayerConstant.eTopSolder, TLayerConstant.eTopPaste };
+
+    /// <summary>The areas an Altium footprint has on the copper, solder mask and paste layers.</summary>
+    public static List<Region> ActualRegions(IPCB_LibComponent footprint) {
+      var layers = PolygonLayers(false).Concat(PolygonLayers(true)).ToDictionary(l => new V7_Layer(l).ID, l => l.ToString());
+      var list = new List<Region>();
+      var seen = new HashSet<string>(StringComparer.Ordinal);
+      int x0 = footprint.GetState_XLocation(), y0 = footprint.GetState_YLocation();
+      var iterator = footprint.GroupIterator_Create();
+      try {
+        iterator.AddFilter_ObjectSet(new TObjectSet(TObjectId.eRegionObject));
+        for (var obj = iterator.FirstPCBObject(); obj != null; obj = iterator.NextPCBObject()) {
+          if (obj.GetState_ObjectID() != TObjectId.eRegionObject || obj is not IPCB_Region region) {
+            continue;
+          }
+          string handle = obj.GetState_Handle();
+          if (string.IsNullOrEmpty(handle)) {
+            handle = obj.GetState_UniqueId();
+          }
+          if (!string.IsNullOrEmpty(handle) && !seen.Add(handle)) {
+            continue;
+          }
+          uint layer = region.GetState_V7Layer()?.ID ?? 0;
+          if (!layers.TryGetValue(layer, out string name)) {
+            continue;
+          }
+          var contour = region.GetMainContour();
+          var outline = new List<Pt>();
+          for (int i = 0; i < (contour?.GetState_Count() ?? 0); ++i) {
+            outline.Add(new Pt(AltiumApi.CoordToMm(contour.GetState_PointX(i) - x0),
+                               AltiumApi.CoordToMm(contour.GetState_PointY(i) - y0)));
+          }
+          list.Add(new Region { Layer = layer, LayerName = name, Outline = outline });
+        }
+      } finally {
+        footprint.GroupIterator_Destroy(ref iterator);
+      }
+      return list;
+    }
+
+    /// <summary>
+    /// Null when the footprint has exactly the expected areas on its copper, mask and paste
+    /// layers, every corner within 2 µm; otherwise the first difference.
+    /// </summary>
+    public static string CompareRegions(List<Region> expected, List<Region> actual) {
+      const double Tolerance = 0.002;  // mm
+      if (expected.Count != actual.Count) {
+        return $"it has {actual.Count} copper/mask/paste areas, {expected.Count} were expected";
+      }
+      var unused = new List<Region>(actual);
+      foreach (var want in expected) {
+        var match = unused.FirstOrDefault(r => r.Layer == want.Layer && PolygonPads.SameOutline(want.Outline, r.Outline, Tolerance));
+        if (match == null) {
+          return $"the {want.LayerName} area of a polygon pad is missing or different";
+        }
+        unused.Remove(match);
+      }
+      return null;
+    }
 
     /// <summary>The pads an Altium footprint actually has.</summary>
     public static List<Pad> Actual(IPCB_LibComponent footprint) {

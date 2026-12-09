@@ -1084,7 +1084,8 @@ namespace EasyEDA_Loader {
         row.Has3d = component.PackageDetail?.Footprint?.GetModel() != null;
         if (row.LibraryName == null) {
           var facts = row.PartInfo?.Facts ?? (row.Jlc != null ? EasyedaApi.FromJlcPart(row.Jlc).Facts : null);
-          row.ImportNote = ImportPreview.Describe(component, facts, Settings.Current.UseSymbolTemplates);
+          row.ImportNote = ImportPreview.Describe(component, facts, Settings.Current.UseSymbolTemplates,
+                                                Settings.Current.PolygonPads);
           _importNote.Text = row.ImportNote;
           _importColumn.Visible = true;
         }

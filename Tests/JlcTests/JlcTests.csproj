@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Unit tests for the JLCPCB features that need no Altium: run with `dotnet run`. -->
+  <!-- Unit tests for the JLCPCB features and polygon pad geometry, no Altium needed: run with `dotnet run`. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
@@ -14,6 +14,7 @@
     <Compile Include="../../EasyEDA-Loader/Parts/EngValue.cs" />
     <Compile Include="../../EasyEDA-Loader/API/JlcModels.cs" />
     <Compile Include="../../EasyEDA-Loader/Jlc/*.cs" />
+    <Compile Include="../../EasyEDA-Loader/Import/PolygonPads.cs" />
     <None Include="Data/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

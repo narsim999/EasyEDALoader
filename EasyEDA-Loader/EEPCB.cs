@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using PCB;
 
 namespace EasyEDA_Loader {
@@ -128,6 +129,25 @@ namespace EasyEDA_Loader {
       pth.SetState_XLocation(AltiumApi.MmToCoord(x) + c.GetState_XLocation());
       pth.SetState_YLocation(AltiumApi.MmToCoord(y) + c.GetState_YLocation());
       return pth;
+    }
+
+    /// <summary>A solid area on one layer, its outline in mm from the footprint origin.</summary>
+    public static IPCB_Region CreateRegion(IPCB_LibComponent c, TLayerConstant layer, IReadOnlyList<Pt> outline) {
+      var server = AltiumApi.GlobalVars.PCBServer;
+      var region = server.PCBObjectFactory(TObjectId.eRegionObject, TDimensionKind.eNoDimension,
+                                           TObjectCreationMode.eCreate_Default) as IPCB_Region;
+      var contour = server.PCBContourFactory();
+      if (region == null || contour == null) {
+        throw new InvalidOperationException("Altium could not create a region");
+      }
+      int x0 = c.GetState_XLocation(), y0 = c.GetState_YLocation();
+      foreach (var p in outline) {
+        contour.AddPoint(AltiumApi.MmToCoord(p.X) + x0, AltiumApi.MmToCoord(p.Y) + y0);
+      }
+      region.SetOutlineContour(contour);
+      region.SetState_Kind(TRegionKind.eRegionKind_Copper);
+      region.SetState_V7Layer(new V7_Layer(layer));
+      return region;
     }
 
     public static IPCB_Via CreateVia(IPCB_LibComponent c, TLayerConstant layerStart, TLayerConstant layerEnd, double x, double y, double size, double holeSize) {

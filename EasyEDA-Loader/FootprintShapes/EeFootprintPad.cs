@@ -122,6 +122,9 @@ namespace EasyEDA_Loader {
       return elements;
     }
     public override bool AddToComponent(IPCB_LibComponent c, EeFootprintContext ctx) {
+      if (Shape == "POLYGON") {
+        return AddPolygonPad(c, ctx);
+      }
       TLayerConstant targetLayer;
       var layer = ctx.Layers.GetLayer(Layer);
       if (layer != null) {
@@ -165,6 +168,36 @@ namespace EasyEDA_Loader {
       }
       return true;
     }
+    /// <summary>
+    /// A polygon pad: a round pad (number and net) inside copper, solder mask and paste areas of
+    /// the exact outline. The importer has already checked the outline (PolygonPads.Check) and
+    /// reads everything back afterwards.
+    /// </summary>
+    private bool AddPolygonPad(IPCB_LibComponent c, EeFootprintContext ctx) {
+      try {
+        var geometry = FootprintCheck.Geometry(this, ctx);
+        var (plan, problem) = PolygonPads.Plan(geometry);
+        if (problem != null) {
+          throw new InvalidOperationException($"Pad {Number} {problem}");
+        }
+        var layers = FootprintCheck.PolygonLayers(geometry.Bottom);
+        var anchor = EEPCB.CreatePTH(c, layers[0], TExtendedHoleType.eRoundHole, TShape.eRounded, plan.AnchorX,
+                                     plan.AnchorY, plan.AnchorDiameter, plan.AnchorDiameter, 0, geometry.Number, IsPlated, 0);
+        if (anchor == null) {
+          throw new InvalidOperationException($"Altium could not create pad {Number}");
+        }
+        EEPCB.AddToPCB(c, anchor);
+        foreach (var layer in layers) {
+          EEPCB.AddToPCB(c, EEPCB.CreateRegion(c, layer, plan.Outline));
+        }
+      } catch (Exception ex) {
+        if (ctx.Exception != null && !ctx.Exception(ex)) {
+          return false;
+        }
+      }
+      return true;
+    }
+
     public string Shape { get; set; }
     public double CenterX { get; set; }
     public double CenterY { get; set; }

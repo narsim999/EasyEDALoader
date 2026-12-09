@@ -15,7 +15,9 @@ It also checks that a symbol pin without a footprint pad of exactly the same num
 
 ## JlcTests
 
-Unit tests of the JLCPCB features that run without Altium: part replacements (`PassiveSwap`),
+Unit tests that run without Altium: polygon pad geometry (`PolygonPads`, with the live EasyEDA
+footprint of C49353146 in `Data/easyeda_polygon_pads.json`, a dual MOSFET whose two drain pads
+are polygons, plus deliberately broken outlines), and the JLCPCB features: part replacements (`PassiveSwap`),
 the project check and price breaks (`ProjectCheck`), the BOM and pick-and-place files
 (`AssemblyFiles`), BOM import from CSV/TSV/XLSX (`BomFile`) and the My Library search
 (`LibraryCatalog`). `Data/jlc_passives.json` is a live JLCPCB parts-library response (resistors,

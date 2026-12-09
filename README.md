@@ -182,8 +182,14 @@ checked before it is saved**, and a part that does not match exactly is not adde
 * **Pins and pads** – every symbol pin must have a footprint pad with exactly the same number;
   a pin that would connect to nothing on the PCB means the part is refused. (A pad with no pin,
   usually a thermal pad, is allowed and noted in the report.)
-* **Footprint** – a footprint with a pad the plugin cannot draw exactly (custom polygon pads, a
-  pad on a non-copper layer) is refused. Every new footprint is read back pad by pad (number and
+* **Footprint** – a footprint with a pad the plugin cannot draw exactly (an elliptical pad, a
+  pad on a non-copper layer, or a polygon pad while polygon pads are off) is refused.
+* **Polygon pads** (`PolygonPads` setting, off by default) – drawn as a round pad carrying the
+  pad number, inside a copper area of EasyEDA's exact outline, with solder mask and paste
+  openings of the same outline. A polygon pad is only drawn when its outline is a plain closed
+  shape (at least three corners, not crossing itself) around its own centre, and its copper does
+  not touch any pad with another number on the same side; otherwise the part is refused. The
+  areas are read back corner by corner (within 2 µm) like the pads. Every new footprint is read back pad by pad (number and
   position) and removed again if anything is missing or misplaced. A footprint already in the
   library is reused only if its pads match this part's; otherwise the part gets its own
   footprint, `<name>_<LCSC>`.
@@ -197,6 +203,7 @@ checked before it is saved**, and a part that does not match exactly is not adde
 | `LibraryFolder`, `SchLibName`, `PcbLibName` | Where the libraries are (default `Documents\AltiumEEPlus\EasyEDAPlus.SchLib` / `.PcbLib`). |
 | `UseSymbolTemplates` | `true` to use the templates, `false` to always keep EasyEDA's symbols. |
 | `PlacementMode` | `Cursor` (part follows the cursor) or `Click` (click once to drop it). |
+| `PolygonPads` | `true` to draw EasyEDA polygon pads (see Safety checks); `false` (default) refuses parts that have them. |
 | `ExtendedPartFee`, `DefaultBoards` | Project check: loading fee per Extended part (USD) and the board quantity it starts with. |
 | `PlaceInSchematic`, `CloseDocumentsAfterAdding`, `WindowMaximized` | Remembered from the window. |
 
