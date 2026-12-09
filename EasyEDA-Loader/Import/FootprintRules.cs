@@ -13,6 +13,11 @@ namespace EasyEDA_Loader {
         if (!PadShapes.Contains(pad.Shape ?? "")) {
           return $"pad {pad.Number} has a {pad.Shape?.ToLowerInvariant() ?? "unknown"} shape, which the plugin cannot draw";
         }
+        // Altium has no elliptical pad: a "round" pad with unequal sides is an obround, which is
+        // larger than the ellipse at its corners and could reach a neighbouring pad.
+        if (pad.Shape == "ELLIPSE" && System.Math.Abs(pad.Width - pad.Height) > 1e-6) {
+          return $"pad {pad.Number} is an ellipse, which Altium cannot draw exactly";
+        }
         string layer = footprint.Layers?.GetLayer(pad.Layer ?? "")?.Name;
         if (layer == null || !CopperLayers.Contains(layer)) {
           return $"pad {pad.Number} is on layer '{layer ?? pad.Layer}', not a copper layer";
