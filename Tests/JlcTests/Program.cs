@@ -112,6 +112,15 @@ Check("inductor package differs refused", !PassiveSwap.Check(P("C167874"), P("C1
 Check("inductor lower current refused", !PassiveSwap.Check(P("C602031"), P("C167874")).Allowed);
 Check("resistor -> capacitor refused", !PassiveSwap.Check(P("C25744"), P("C1525")).Allowed);
 Check("best needs stock", Best("C60489", needed: 40_000_000).Part == null);
+// A replacement needs at least 10,000 in stock and ten times the order quantity.
+var others = all.Where(p => p.LcscCode != "C25744").ToList();
+JlcPart Stocked(int stock) => Clone("C25744", p => p.Stock = stock);
+Check("replacement with 9,999 refused", PassiveSwap.Best(P("C60489"), others.Append(Stocked(9_999)), 15).Part?.LcscCode != "C25744X");
+Check("replacement with 10,000 allowed", PassiveSwap.Best(P("C60489"), others.Append(Stocked(10_000)), 15).Part?.LcscCode == "C25744X");
+Check("replacement needs 10x the order", PassiveSwap.Best(P("C60489"), others.Append(Stocked(19_999)), 2_000).Part?.LcscCode != "C25744X" &&
+      PassiveSwap.Best(P("C60489"), others.Append(Stocked(20_000)), 2_000).Part?.LcscCode == "C25744X");
+Check("required stock", PassiveSwap.RequiredStock(15) == 10_000 && PassiveSwap.RequiredStock(5_000) == 50_000 &&
+      PassiveSwap.RequiredStock(15, 50_000) == 50_000);
 Check("best never picks Extended", all.Where(p => PassiveSwap.FamilyOf(p) != null)
     .Select(p => PassiveSwap.Best(p, all, 1).Part).All(r => r == null || !r.HasLoadingFee));
 var zener = Clone("C25744", p => p.SecondCategory = "Zener Diodes");
@@ -135,6 +144,53 @@ foreach (var family in new[] { "res", "cap", "fb", "ind" }) {
 }
 Check("no query for a non-passive", PassiveSwap.CandidateQuery(zener) == null);
 Check("bead keyword", PassiveSpecs.Keyword(PassiveSwap.CandidateQuery(P("C1002"))) == EngValue.JlcResistance(600));
+
+// Multi-choice filters
+PassiveQuery Q(string family) => new PassiveQuery { Type = PassiveType.All.First(t => t.SecondCategory == P(family).SecondCategory) };
+var tq = Q("C25744");
+tq.Tolerances.AddRange(new[] { "±1%", "±5%" });
+Check("tolerance any of", PassiveSpecs.Matches(P("C25744"), tq) && PassiveSpecs.Matches(P("C60489"), tq));
+tq.Tolerances.Clear();
+tq.Tolerances.Add("±0.1%");
+Check("tolerance not chosen", !PassiveSpecs.Matches(P("C25744"), tq));
+var dq = Q("C1525");
+dq.Grades.AddRange(new[] { "X5R", "C0G (NP0)" });
+Check("dielectric not chosen", !PassiveSpecs.Matches(P("C1525"), dq));
+Check("C0G (NP0) matches NP0", PassiveSpecs.Matches(Clone("C1525", p => p.Attributes["Temperature Coefficient"] = "NP0"), dq));
+dq.Grades.Add("X7R");
+Check("dielectric any of", PassiveSpecs.Matches(P("C1525"), dq));
+var rq = Q("C25744");
+rq.Grades.AddRange(new[] { "±50ppm/℃", "±100ppm/℃" });
+Check("TCR any of", PassiveSpecs.Matches(P("C25744"), rq));
+var pq = Q("C25744");
+pq.Packages.AddRange(new[] { "0402", "0603" });
+Check("package group 0402", PassiveSpecs.Matches(P("C25744"), pq));
+Check("package spelled 0402(1005metric)", PassiveSpecs.Matches(Clone("C25744", p => p.Package = "0402(1005metric)"), pq));
+Check("package spelled R0402", PassiveSpecs.Matches(Clone("C25744", p => p.Package = "R0402"), pq));
+Check("package 0805 not chosen", !PassiveSpecs.Matches(Clone("C25744", p => p.Package = "0805"), pq));
+Check("package 04025 is not 0402", !PassiveSpecs.Matches(Clone("C25744", p => p.Package = "04025"), pq));
+
+// Package groups: every spelling of a chip size seen on jlcpcb.com (December 2026) is one entry,
+// and the search asks JLCPCB for each spelling.
+var seen = new[] {
+  ("0402", "0402"), ("C0402", "0402"), ("R0402", "0402"), ("402", "0402"), ("0402 (1005 Metric)", "0402"),
+  ("0603(1608metric)", "0603"), ("C0603", "0603"), ("R0603", "0603"), ("0805 (2012 Metric)", "0805"),
+  ("0805(2012metric)", "0805"), ("C0805", "0805"), ("R1206", "1206"), ("C1206", "1206"), ("C1210", "1210"),
+  ("R1210", "1210"), ("R2512", "2512"), ("R2010", "2010"), ("R0201", "0201"), ("R1218", "1218"),
+  ("2225(5664metric)", "2225"), ("2225(5764metric)", "2225"), ("0405 (1012 Metric)", "0405"), ("R0306", "0306"),
+};
+foreach (var (spelling, size) in seen) {
+  Check($"group {spelling}", PackageGroups.Key(spelling) == size, PackageGroups.Key(spelling));
+  Check($"alias {spelling}", PackageGroups.Aliases(new[] { size }).Contains(spelling));
+}
+foreach (var other in new[] { "SMD,4x4mm", "SOT-23", "MELF-0204", "CASE-A-3216-18(mm)", "0402L", "0402x4", "1411(3528METRIC),1210", "TO-263(D2Pak)" }) {
+  Check($"own entry {other}", PackageGroups.Key(other) == other);
+}
+Check("aliases round trip", new[] { "01005", "0201", "0402", "0603", "0805", "1206", "1210", "1812", "2010", "2512", "2225" }
+    .All(k => PackageGroups.Aliases(new[] { k }).All(a => PackageGroups.Key(a) == k)));
+Check("aliases of a package", PackageGroups.Aliases(new[] { "SMD,4x4mm" }).SequenceEqual(new[] { "SMD,4x4mm" }));
+Check("every listed package is its own entry", PassiveType.All.All(t => t.Packages.All(p => PackageGroups.Key(p) == p) &&
+      t.Packages.Distinct().Count() == t.Packages.Length));
 
 // Ranges and tolerance bands
 Check("range parse", PassiveSwap.Range("-55℃~+155℃") == (-55, 155));
@@ -285,8 +341,9 @@ var library = new List<LibraryEntry> {
   new() { Name = "RES_10k_1%_0603", Lcsc = "C25804", Footprint = "R0603", PartClass = "Extended Part" },
   new() { Name = "MOSFET_N_30V_5.8A_SOT-23", Lcsc = "C20917", Mpn = "AO3400A", Footprint = "SOT-23", Manufacturer = "AOS" },
 };
+string[] L(string v) => v == null ? Array.Empty<string>() : v.Split('|');
 string[] Find(string query, string category = null, string package = null, string cls = null, bool inStock = false) =>
-    LibraryCatalog.Filter(library, query, category, package, cls, inStock).Select(e => e.Name).ToArray();
+    LibraryCatalog.Filter(library, query, L(category), L(package), L(cls), inStock).Select(e => e.Name).ToArray();
 
 Check("search name format", Find("cap_10nf").SequenceEqual(new[] { "CAP_10nF_10%_50V_X7R_0402" }), string.Join(" ", Find("cap_10nf")));
 Check("10n does not find 100n", Find("cap 10n").SequenceEqual(new[] { "CAP_10nF_10%_50V_X7R_0402" }));
@@ -300,6 +357,10 @@ Check("lcsc", Find("C25804").Single() == "RES_10k_1%_0603");
 Check("words all required", Find("cap 0603").Length == 0);
 Check("empty query", Find("").Length == 5);
 Check("category", Find("", "Capacitors").Length == 2 && Find("", "Transistors").Single().StartsWith("MOSFET"));
+Check("several categories", Find("", "Capacitors|Transistors").Length == 3);
+Check("several packages", Find("", null, "0402|SOT-23").Length == 4, string.Join(" ", Find("", null, "0402|SOT-23")));
+Check("several classes", Find("", null, null, "Basic|Extended").Length == 4);
+Check("library packages listed", LibraryCatalog.Packages(library).First() == "0402" && LibraryCatalog.Packages(library).Contains("SOT-23"));
 Check("package filter", Find("", null, "0603").Single() == "RES_10k_1%_0603");
 Check("class filter", Find("", null, null, "Extended").Single() == "RES_10k_1%_0603");
 library[1].Live = new JlcPart { Stock = 5, IsBasic = true };

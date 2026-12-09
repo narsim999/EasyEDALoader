@@ -33,7 +33,8 @@ namespace EasyEDA_Loader {
         });
         list.Children.Add(new TextBlock {
           Text = $"{line.Part.LcscCode} {line.Part.Manufacturer} {line.Part.Mpn} ({line.Part.PartClass})  →  " +
-                 $"{line.Replacement.LcscCode} {line.Replacement.Manufacturer} {line.Replacement.Mpn} ({line.Replacement.PartClass})",
+                 $"{line.Replacement.LcscCode} {line.Replacement.Manufacturer} {line.Replacement.Mpn} " +
+                 $"({line.Replacement.PartClass}, {line.Replacement.Stock:N0} in stock)",
           TextWrapping = TextWrapping.Wrap,
           Margin = new Thickness(0, 0, 0, 4),
         });

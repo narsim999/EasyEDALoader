@@ -33,13 +33,15 @@ namespace EasyEDA_Loader {
   /// Keys: Enter searches, Space ticks the selected part, Ctrl+Enter adds (or places).
   /// </summary>
   public sealed class LoaderWindow : Window {
-    private static readonly string[] ResistorTolerances = { "Any", "±0.1%", "±0.5%", "±1%", "±2%", "±5%" };
-    private static readonly string[] CapacitorTolerances = { "Any", "±0.25pF", "±0.5pF", "±1%", "±2%", "±5%", "±10%", "±20%" };
-    private static readonly string[] InductorTolerances = { "Any", "±2%", "±3%", "±5%", "±10%", "±20%", "±25%", "±30%" };
-    private static readonly string[] Powers = { "Any", "31.25mW", "50mW", "62.5mW", "100mW", "125mW", "250mW", "500mW", "1W" };
-    private static readonly string[] TempCoefficients = { "Any", "±25ppm/℃", "±50ppm/℃", "±100ppm/℃", "±200ppm/℃" };
-    private static readonly string[] Voltages = { "Any", "4V", "6.3V", "10V", "16V", "25V", "35V", "50V", "63V", "100V", "250V", "500V", "1kV" };
-    private static readonly string[] Dielectrics = { "Any", "C0G", "X5R", "X7R", "X6S", "X7S", "X8R", "Y5V" };
+    // Multi-choice filters (tick any number; none ticked = any) list the values JLCPCB uses in
+    // each category; "≥" filters take one minimum.
+    private static readonly string[] ResistorTolerances = { "±0.01%", "±0.02%", "±0.05%", "±0.1%", "±0.25%", "±0.5%", "±1%", "±2%", "±5%", "±10%", "±20%" };
+    private static readonly string[] CapacitorTolerances = { "±0.1pF", "±0.25pF", "±0.5pF", "±1%", "±2%", "±5%", "±10%", "±20%", "-20%~+80%" };
+    private static readonly string[] InductorTolerances = { "±2%", "±3%", "±5%", "±10%", "±15%", "±20%", "±25%", "±30%" };
+    private static readonly string[] Powers = { "Any", "31.25mW", "50mW", "62.5mW", "100mW", "125mW", "200mW", "250mW", "333mW", "500mW", "750mW", "1W", "2W", "3W" };
+    private static readonly string[] TempCoefficients = { "±2ppm/℃", "±5ppm/℃", "±10ppm/℃", "±15ppm/℃", "±25ppm/℃", "±50ppm/℃", "±75ppm/℃", "±100ppm/℃", "±150ppm/℃", "±200ppm/℃", "±400ppm/℃" };
+    private static readonly string[] Voltages = { "Any", "4V", "6.3V", "10V", "16V", "25V", "35V", "50V", "63V", "100V", "200V", "250V", "500V", "630V", "1kV", "2kV" };
+    private static readonly string[] Dielectrics = { "C0G (NP0)", "X5R", "X6S", "X7R", "X7S", "X7T", "X8R", "X8L", "U2J", "Y5V", "Z5U" };
     private static readonly string[] Currents = { "Any", "100mA", "200mA", "300mA", "500mA", "1A", "2A", "3A", "5A", "10A" };
     private static readonly string[] SortLabels = { "Basic parts first", "Stock: high to low", "Price: low to high", "Price: high to low" };
 
@@ -63,24 +65,24 @@ namespace EasyEDA_Loader {
     // Resistors
     private readonly TextEdit _resValue = ValueBox("10k");
     private readonly ComboBoxEdit _resPackage = PackageCombo(PassiveType.Of(PassiveFamily.Resistor)[0]);
-    private readonly ComboBoxEdit _resTolerance = Combo(ResistorTolerances, 80);
+    private readonly ComboBoxEdit _resTolerance = MultiCombo(ResistorTolerances, 110);
     private readonly ComboBoxEdit _resPower = Combo(Powers, 90);
-    private readonly ComboBoxEdit _resTcr = Combo(TempCoefficients, 105);
+    private readonly ComboBoxEdit _resTcr = MultiCombo(TempCoefficients, 130);
 
     // Capacitors
     private readonly ComboBoxEdit _capType = TypeCombo(PassiveFamily.Capacitor);
     private readonly TextEdit _capValue = ValueBox("100nF");
     private readonly ComboBoxEdit _capPackage = PackageCombo(PassiveType.Of(PassiveFamily.Capacitor)[0]);
-    private readonly ComboBoxEdit _capTolerance = Combo(CapacitorTolerances, 80);
+    private readonly ComboBoxEdit _capTolerance = MultiCombo(CapacitorTolerances, 110);
     private readonly ComboBoxEdit _capVoltage = Combo(Voltages, 75);
-    private readonly ComboBoxEdit _capDielectric = Combo(Dielectrics, 75);
+    private readonly ComboBoxEdit _capDielectric = MultiCombo(Dielectrics, 120);
 
     // Inductors and ferrite beads
     private readonly ComboBoxEdit _indType = TypeCombo(PassiveFamily.Inductor, PassiveFamily.FerriteBead);
     private readonly TextEdit _indValue = ValueBox("10uH");
     private readonly TextBlock _indValueLabel = Label("Inductance");
     private readonly ComboBoxEdit _indPackage = PackageCombo(PassiveType.Of(PassiveFamily.Inductor)[0]);
-    private readonly ComboBoxEdit _indTolerance = Combo(InductorTolerances, 80);
+    private readonly ComboBoxEdit _indTolerance = MultiCombo(InductorTolerances, 110);
     private readonly ComboBoxEdit _indCurrent = Combo(Currents, 80);
 
     // Category browser
@@ -92,18 +94,18 @@ namespace EasyEDA_Loader {
     private readonly TextBlock _breadcrumb = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.SemiBold, Margin = new Thickness(12, 0, 12, 0) };
     private readonly SimpleButton _changeCategory = Button("Change category", 115);
     private readonly TextEdit _browseKeyword = new TextEdit { Height = 24, Width = 220, NullText = "Refine (e.g. 30V SOT-23 N-channel)" };
-    private readonly ComboBoxEdit _browsePackage = new ComboBoxEdit { Width = 120, Height = 24, IsTextEditable = true, NullText = "Any package" };
+    private readonly ComboBoxEdit _browsePackage = MultiCombo(Array.Empty<string>(), 150);
     private JlcCategory _browseCategory;
     private bool _categoriesRequested;
 
     // My Library
-    private static readonly string[] LibraryClasses = { "Any", "Basic", "Preferred", "Extended" };
+    private static readonly string[] LibraryClasses = { "Basic", "Preferred", "Extended" };
     private static readonly string[] LibrarySortLabels = { "Name", "Value", "Stock: high to low", "Price: low to high" };
     private readonly Func<List<LibraryEntry>> _readLibrary;
     private readonly TextEdit _libSearch = new TextEdit { Height = 24, Width = 300, NullText = "Name, value or part number, e.g. cap 100nF 0402" };
-    private readonly ComboBoxEdit _libCategory = Combo(LibraryCatalog.CategoryNames(), 130);
-    private readonly TextEdit _libPackage = new TextEdit { Height = 24, Width = 90, NullText = "Any package" };
-    private readonly ComboBoxEdit _libClass = Combo(LibraryClasses, 90);
+    private readonly ComboBoxEdit _libCategory = MultiCombo(LibraryCatalog.CategoryNames().Skip(1), 150);
+    private readonly ComboBoxEdit _libPackage = MultiCombo(Array.Empty<string>(), 130);
+    private readonly ComboBoxEdit _libClass = MultiCombo(LibraryClasses, 120);
     private readonly ComboBoxEdit _libSort = Combo(LibrarySortLabels, 135);
     private readonly CheckEdit _libInStock = new CheckEdit { Content = "In stock", Margin = new Thickness(0, 0, 14, 0) };
     private readonly SimpleButton _libRefresh = Button("Get live stock", 105);
@@ -132,7 +134,12 @@ namespace EasyEDA_Loader {
     private readonly SimpleButton _add = Button("Add to library", 120);
     private readonly SimpleButton _cancel = Button("Cancel", 80);
     private readonly List<SimpleButton> _searchButtons = new List<SimpleButton>();
-    private readonly Image _thumbnail = new Image { Height = 90, Stretch = Stretch.Uniform };
+    private readonly Image _thumbnail = new Image {
+      Height = 110,
+      Stretch = Stretch.Uniform,
+      Cursor = Cursors.Hand,
+      ToolTip = "Click to enlarge",
+    };
     private readonly Canvas _symbolCanvas = new Canvas { Width = 100, Height = 100, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
     private readonly Canvas _footprintCanvas = new Canvas { Width = 100, Height = 100, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
     private readonly ScrollViewer _symbolView;
@@ -210,6 +217,7 @@ namespace EasyEDA_Loader {
       ConfigureGrid();
       Content = BuildLayout();
       WireEvents();
+      RestoreFilters();
       Loaded += (s, e) => {
         ApplyAltiumTheme(this);
         _keywordBox.Focus();
@@ -300,6 +308,7 @@ namespace EasyEDA_Loader {
       preview.Children.Add(_importNote);
       Grid.SetRow(_thumbnail, 2);
       _thumbnail.Margin = new Thickness(0, 0, 0, 8);
+      _thumbnail.MouseLeftButtonUp += (s, e) => ShowPhoto(_grid.CurrentItem as ResultRow);
       preview.Children.Add(_thumbnail);
       _symbolView.Margin = new Thickness(0, 0, 0, 8);
       Grid.SetRow(_symbolView, 3);
@@ -443,6 +452,16 @@ namespace EasyEDA_Loader {
         return column;
       }
       _addColumn = Column(nameof(ResultRow.AddToLibrary), "Add", 42, new CheckEditSettings());
+      // A fixed 34 px picture, so rows stay compact whatever size the photo is.
+      var picture = new FrameworkElementFactory(typeof(Image));
+      picture.SetBinding(Image.SourceProperty, new System.Windows.Data.Binding("RowData.Row." + nameof(ResultRow.Thumbnail)));
+      picture.SetValue(FrameworkElement.HeightProperty, 34.0);
+      picture.SetValue(Image.StretchProperty, Stretch.Uniform);
+      picture.SetValue(FrameworkElement.CursorProperty, Cursors.Hand);
+      var photo = Column(nameof(ResultRow.Thumbnail), "Photo", 46);
+      photo.CellTemplate = new DataTemplate { VisualTree = picture };
+      photo.AllowSorting = DefaultBoolean.False;
+      photo.ToolTip = "Click a photo to enlarge it";
       _libraryColumn = Column(nameof(ResultRow.LibraryName), "Library part", 230);
       Column(nameof(ResultRow.Lcsc), "LCSC", 80);
       Column(nameof(ResultRow.Mpn), "MPN", 150);
@@ -470,10 +489,8 @@ namespace EasyEDA_Loader {
       _capType.EditValueChanged += (s, e) => {
         var type = (PassiveType)_capType.SelectedItem;
         SetPackages(_capPackage, type);
+        // Only ceramics have a dielectric; the choice is kept for switching back.
         _capDielectric.IsEnabled = type.HasDielectric;
-        if (!type.HasDielectric) {
-          _capDielectric.SelectedIndex = 0;
-        }
       };
       _indType.EditValueChanged += (s, e) => {
         var type = (PassiveType)_indType.SelectedItem;
@@ -495,6 +512,10 @@ namespace EasyEDA_Loader {
           if (hit.InRowCell && hit.Column?.FieldName == nameof(ResultRow.AddToLibrary) &&
               _grid.GetRow(hit.RowHandle) is ResultRow row) {
             row.AddToLibrary = !row.AddToLibrary;
+            e.Handled = true;
+          } else if (hit.InRowCell && hit.Column?.FieldName == nameof(ResultRow.Thumbnail) &&
+                     _grid.GetRow(hit.RowHandle) is ResultRow pictured) {
+            ShowPhoto(pictured);
             e.Handled = true;
           }
         };
@@ -610,6 +631,7 @@ namespace EasyEDA_Loader {
           }
         }
         _grid.View.ScrollIntoView(0);
+        LoadThumbnails();
         ConfigureSpecColumns(outcome.Family);
         UpdateStatus(outcome.Live);
         if (outcome.Note != null) {
@@ -643,6 +665,7 @@ namespace EasyEDA_Loader {
           };
           _rows.Add(row);
         }
+        LoadThumbnails();
         ConfigureSpecColumns(null);
         UpdateStatus();
       } catch (OperationCanceledException) {
@@ -765,7 +788,7 @@ namespace EasyEDA_Loader {
         return Task.FromResult<SearchOutcome>(null);
       }
       query.MinRating = EngValue.ParseQuantity(Selected(_resPower));
-      query.Grade = Selected(_resTcr);
+      query.Grades = Checked(_resTcr);
       return PassiveSearchAsync(query, token);
     }
 
@@ -775,7 +798,7 @@ namespace EasyEDA_Loader {
         return Task.FromResult<SearchOutcome>(null);
       }
       query.MinRating = EngValue.ParseQuantity(Selected(_capVoltage));
-      query.Grade = query.Type.HasDielectric ? Selected(_capDielectric) : null;
+      query.Grades = query.Type.HasDielectric ? Checked(_capDielectric) : new List<string>();
       return PassiveSearchAsync(query, token);
     }
 
@@ -802,8 +825,8 @@ namespace EasyEDA_Loader {
                                          ComboBoxEdit tolerance) {
       var query = new PassiveQuery {
         Type = type,
-        Package = Selected(package),
-        Tolerance = Selected(tolerance),
+        Packages = Checked(package),
+        Tolerances = Checked(tolerance),
         InStockOnly = InStockOnly,
         BasicOnly = BasicOnly,
         Sort = SortOrder,
@@ -835,7 +858,7 @@ namespace EasyEDA_Loader {
         Keyword = _browseKeyword.Text,
         FirstCategory = _browseCategory.Parent?.Name ?? _browseCategory.Name,
         SecondCategory = _browseCategory.Parent != null ? _browseCategory.Name : null,
-        Package = Selected(_browsePackage),
+        Packages = PackageGroups.Aliases(Checked(_browsePackage)),
         InStockOnly = InStockOnly,
         BasicOnly = BasicOnly,
         Sort = SortOrder,
@@ -916,13 +939,13 @@ namespace EasyEDA_Loader {
     private async Task PickCategoryAsync(JlcCategory category) {
       _browseCategory = category;
       _breadcrumb.Text = $"{category.Parent?.Name} › {category.Name}";
-      _browseKeyword.Text = "";
-      _browsePackage.Text = "";
+      // The refine words stay; the package choices belong to the old category, so they go.
+      _browsePackage.EditValue = null;
       ShowPicker(false);
       await RunSearchAsync(BrowseSearchAsync);
-      // Offer the packages seen in this category, most common first.
+      // Offer the packages seen in this category, most common first, one entry per chip size.
       _browsePackage.ItemsSource = _rows.Where(r => !r.AddToLibrary && !string.IsNullOrEmpty(r.Package))
-          .GroupBy(r => r.Package).OrderByDescending(g => g.Count()).Select(g => g.Key).ToList();
+          .GroupBy(r => PackageGroups.Key(r.Package)).OrderByDescending(g => g.Count()).Select(g => g.Key).ToList();
     }
 
     /// <summary>Shows the category picker, or hides it to give the results more room.</summary>
@@ -981,6 +1004,9 @@ namespace EasyEDA_Loader {
         if (_library == null) {
           try {
             _library = _readLibrary?.Invoke() ?? new List<LibraryEntry>();
+            var chosen = Checked(_libPackage);
+            _libPackage.ItemsSource = LibraryCatalog.Packages(_library);
+            SetChecked(_libPackage, chosen);
           } catch (Exception ex) {
             _library = new List<LibraryEntry>();
             Info($"Could not read your library: {ex.Message}");
@@ -1008,14 +1034,15 @@ namespace EasyEDA_Loader {
         return;
       }
       var shown = LibraryCatalog.Sort(
-          LibraryCatalog.Filter(_library, _libSearch.Text, _libCategory.EditValue as string, _libPackage.Text,
-                                _libClass.EditValue as string, _libInStock.IsChecked == true),
+          LibraryCatalog.Filter(_library, _libSearch.Text, Checked(_libCategory), Checked(_libPackage),
+                                Checked(_libClass), _libInStock.IsChecked == true),
           (LibrarySort)Math.Max(0, _libSort.SelectedIndex)).ToList();
       _rows.Clear();
       foreach (var entry in shown) {
         _rows.Add(ResultRow.FromLibrary(entry));
       }
       ConfigureSpecColumns(null);
+      LoadThumbnails();
       _loadMore.Visibility = Visibility.Collapsed;
       bool live = _library.Any(e => e.Live != null);
       _status.Text = _library.Count == 0
@@ -1113,11 +1140,13 @@ namespace EasyEDA_Loader {
         }
         UpdateButtons();
 
-        if (!string.IsNullOrEmpty(component.Thumb)) {
-          var image = await Task.Run(() => _easyeda.LoadPngAsync(component.Thumb, token), token);
-          if (!token.IsCancellationRequested) {
-            _thumbnail.Source = image;
-          }
+        // The product photo from JLCPCB; EasyEDA's package drawing when there is none.
+        var picture = await PhotoCache.LoadAsync(row.Lcsc, row.Jlc?.PhotoUrl, large: true, token);
+        if (picture == null && !string.IsNullOrEmpty(component.Thumb)) {
+          picture = await Task.Run(() => _easyeda.LoadPngAsync(component.Thumb, token), token);
+        }
+        if (!token.IsCancellationRequested) {
+          _thumbnail.Source = picture;
         }
       } catch (OperationCanceledException) {
       } catch (Exception ex) {
@@ -1238,11 +1267,11 @@ namespace EasyEDA_Loader {
     }
 
     protected override void OnClosing(CancelEventArgs e) {
-      if (Settings.Current.WindowMaximized != (WindowState == WindowState.Maximized)) {
-        Settings.Current.WindowMaximized = WindowState == WindowState.Maximized;
-        Settings.Current.Save();
-      }
+      Settings.Current.WindowMaximized = WindowState == WindowState.Maximized;
+      Settings.Current.SearchFilters = SavedFilters();
+      Settings.Current.Save();
       _lifetime.Cancel();
+      _photoCts.Cancel();
       _previewCts.Cancel();
       base.OnClosing(e);
     }
@@ -1251,6 +1280,100 @@ namespace EasyEDA_Loader {
       _lifetime.Dispose();
       _previewCts.Dispose();
       base.OnClosed(e);
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Photos
+    // ---------------------------------------------------------------------------------------------
+
+    private CancellationTokenSource _photoCts = new CancellationTokenSource();
+
+    /// <summary>
+    /// Loads the photos of the listed parts in the background (four downloads at a time, cached
+    /// on disk), so the list is usable straight away.
+    /// </summary>
+    private async void LoadThumbnails() {
+      _photoCts.Cancel();
+      _photoCts = new CancellationTokenSource();
+      var token = _photoCts.Token;
+      var tasks = _rows.Where(r => r.Thumbnail == null && r.Lcsc != null).ToList().Select(async row => {
+        var image = await PhotoCache.LoadAsync(row.Lcsc, row.Jlc?.ThumbnailUrl, large: false, token);
+        if (image != null && !token.IsCancellationRequested) {
+          row.Thumbnail = image;
+        }
+      });
+      try {
+        await Task.WhenAll(tasks);
+      } catch (OperationCanceledException) {
+      }
+    }
+
+    private void ShowPhoto(ResultRow row) {
+      if (row != null) {
+        new PhotoWindow(row) { Owner = this }.ShowDialog();
+      }
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Remembered filters
+    // ---------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// The filters kept between openings. Types come before the packages that depend on them, so
+    /// restoring a type does not drop the packages chosen for it.
+    /// </summary>
+    private IEnumerable<(string Key, Control Control)> RememberedFilters() => new (string, Control)[] {
+      ("cap.type", _capType), ("ind.type", _indType),
+      ("res.value", _resValue), ("res.package", _resPackage), ("res.tolerance", _resTolerance),
+      ("res.power", _resPower), ("res.tcr", _resTcr),
+      ("cap.value", _capValue), ("cap.package", _capPackage), ("cap.tolerance", _capTolerance),
+      ("cap.voltage", _capVoltage), ("cap.dielectric", _capDielectric),
+      ("ind.value", _indValue), ("ind.package", _indPackage), ("ind.tolerance", _indTolerance),
+      ("ind.current", _indCurrent),
+      ("in-stock", _inStock), ("basic-only", _basicOnly), ("sort", _sort),
+      ("lib.category", _libCategory), ("lib.class", _libClass), ("lib.sort", _libSort),
+    };
+
+    private Dictionary<string, List<string>> SavedFilters() {
+      var saved = new Dictionary<string, List<string>>();
+      foreach (var (key, control) in RememberedFilters()) {
+        saved[key] = control switch {
+          ComboBoxEdit c when c.StyleSettings is CheckedComboBoxStyleSettings => Checked(c),
+          ComboBoxEdit c => new List<string> { c.SelectedItem?.ToString() ?? "" },
+          CheckEdit c => new List<string> { c.IsChecked == true ? "true" : "false" },
+          TextEdit t => new List<string> { t.Text ?? "" },
+          _ => new List<string>(),
+        };
+      }
+      return saved;
+    }
+
+    private void RestoreFilters() {
+      var saved = Settings.Current.SearchFilters ?? new Dictionary<string, List<string>>();
+      foreach (var (key, control) in RememberedFilters()) {
+        if (!saved.TryGetValue(key, out var values) || values == null) {
+          continue;
+        }
+        string first = values.FirstOrDefault() ?? "";
+        switch (control) {
+          case ComboBoxEdit c when c.StyleSettings is CheckedComboBoxStyleSettings:
+            SetChecked(c, values);
+            break;
+          case ComboBoxEdit c:
+            var item = (c.ItemsSource as System.Collections.IEnumerable)?.Cast<object>()
+                .FirstOrDefault(o => o.ToString() == first);
+            if (item != null) {
+              c.SelectedItem = item;
+            }
+            break;
+          case CheckEdit c:
+            c.IsChecked = first == "true";
+            break;
+          case TextEdit t:
+            t.Text = first;
+            break;
+        }
+      }
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -1263,19 +1386,47 @@ namespace EasyEDA_Loader {
       return combo;
     }
 
+    /// <summary>A drop-down where any number of items can be ticked; none ticked means any.</summary>
+    private static ComboBoxEdit MultiCombo(IEnumerable<string> items, double width) => new ComboBoxEdit {
+      Width = width,
+      Height = 24,
+      IsTextEditable = false,
+      ItemsSource = items.ToList(),
+      StyleSettings = new CheckedComboBoxStyleSettings(),
+      SeparatorString = ", ",
+      NullText = "Any",
+      ShowNullText = true,
+    };
+
+    /// <summary>The ticked items of a <see cref="MultiCombo"/>.</summary>
+    private static List<string> Checked(ComboBoxEdit combo) =>
+        combo.EditValue is System.Collections.IEnumerable items && combo.EditValue is not string
+            ? items.Cast<object>().Select(o => o?.ToString()).Where(t => !string.IsNullOrEmpty(t)).ToList()
+            : new List<string>();
+
+    /// <summary>Ticks the given items that the drop-down offers.</summary>
+    private static void SetChecked(ComboBoxEdit combo, IEnumerable<string> values) {
+      var offered = (combo.ItemsSource as System.Collections.IEnumerable)?.Cast<object>().Select(o => o.ToString()).ToList()
+                    ?? new List<string>();
+      var keep = values.Where(offered.Contains).Cast<object>().ToList();
+      combo.EditValue = keep.Count > 0 ? keep : null;
+    }
+
     private static TextEdit ValueBox(string example) =>
         new TextEdit { Height = 24, Width = 90, NullText = example };
 
-    /// <summary>A package box listing the type's common packages; any other package can be typed.</summary>
+    /// <summary>A package box listing the type's common packages; any number can be ticked.</summary>
     private static ComboBoxEdit PackageCombo(PassiveType type) {
-      var combo = new ComboBoxEdit { Width = 150, Height = 24, IsTextEditable = true };
+      var combo = MultiCombo(Array.Empty<string>(), 160);
       SetPackages(combo, type);
       return combo;
     }
 
+    /// <summary>Lists a type's packages, keeping the ticked ones it also has.</summary>
     private static void SetPackages(ComboBoxEdit combo, PassiveType type) {
-      combo.ItemsSource = new[] { "Any" }.Concat(type.Packages).ToList();
-      combo.SelectedIndex = 0;
+      var chosen = Checked(combo);
+      combo.ItemsSource = type.Packages.ToList();
+      SetChecked(combo, chosen);
     }
 
     private static ComboBoxEdit TypeCombo(params PassiveFamily[] families) {

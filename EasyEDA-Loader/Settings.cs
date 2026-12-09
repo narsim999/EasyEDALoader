@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using Newtonsoft.Json;
 
@@ -44,8 +45,16 @@ namespace EasyEDA_Loader {
     /// <summary>JLCPCB's feeder-loading fee per Extended part, in USD (Economic assembly).</summary>
     public double ExtendedPartFee { get; set; } = 3.0;
 
+    /// <summary>
+    /// Least stock a Basic replacement must have (it also needs ten times the order quantity).
+    /// </summary>
+    public int MinReplacementStock { get; set; } = PassiveSwap.MinReplacementStock;
+
     /// <summary>Boards the project check prices by default.</summary>
     public int DefaultBoards { get; set; } = 5;
+
+    /// <summary>The search window's filter choices, kept between openings (filter name → values).</summary>
+    public Dictionary<string, List<string>> SearchFilters { get; set; } = new Dictionary<string, List<string>>();
 
     /// <summary>Whether the search window was maximized when last closed.</summary>
     public bool WindowMaximized { get; set; }

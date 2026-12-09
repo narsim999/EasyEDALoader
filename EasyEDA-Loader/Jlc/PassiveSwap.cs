@@ -130,17 +130,36 @@ namespace EasyEDA_Loader {
       if (type == null || value == null || string.IsNullOrWhiteSpace(old.Package)) {
         return null;
       }
-      return new PassiveQuery { Type = type, Value = value, Package = old.Package, InStockOnly = true, Sort = JlcSort.BasicFirst };
+      // The exact package: Check requires the same package text, not just the same size.
+      return new PassiveQuery {
+        Type = type,
+        Value = value,
+        Packages = { old.Package },
+        InStockOnly = true,
+        Sort = JlcSort.BasicFirst,
+      };
     }
 
     /// <summary>
-    /// The best replacement among <paramref name="candidates"/>: allowed by <see cref="Check"/>,
-    /// Basic or Preferred (no loading fee), with at least <paramref name="needed"/> in stock;
-    /// Basic first, then the most stock, then the lowest price.
+    /// A replacement needs at least this much stock, whatever the order: Basic resistors and
+    /// capacitors normally have hundreds of thousands to millions in stock, so one with less than
+    /// a reel or two is likely to run out before the order is placed.
     /// </summary>
-    public static (JlcPart Part, SwapCheck Check) Best(JlcPart old, IEnumerable<JlcPart> candidates, int needed) =>
+    public const int MinReplacementStock = 10_000;
+
+    /// <summary>A replacement also needs ten times its order quantity, so it is never "low stock" itself.</summary>
+    public static int RequiredStock(int needed, int minimum = MinReplacementStock) =>
+        Math.Max(minimum, ProjectCheck.LowStockFactor * Math.Max(0, needed));
+
+    /// <summary>
+    /// The best replacement among <paramref name="candidates"/>: allowed by <see cref="Check"/>,
+    /// Basic or Preferred (no loading fee), with at least <see cref="RequiredStock"/> in stock for
+    /// an order of <paramref name="needed"/>; Basic first, then the most stock, then the lowest price.
+    /// </summary>
+    public static (JlcPart Part, SwapCheck Check) Best(JlcPart old, IEnumerable<JlcPart> candidates, int needed,
+                                                       int minimumStock = MinReplacementStock) =>
         candidates
-            .Where(c => !c.HasLoadingFee && c.Stock >= needed)
+            .Where(c => !c.HasLoadingFee && c.Stock >= RequiredStock(needed, minimumStock))
             .Select(c => (Part: c, Check: Check(old, c)))
             .Where(c => c.Check.Allowed)
             .OrderByDescending(c => c.Part.IsBasic)

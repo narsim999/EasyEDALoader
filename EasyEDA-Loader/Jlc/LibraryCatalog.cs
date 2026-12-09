@@ -103,15 +103,38 @@ namespace EasyEDA_Loader {
       return true;
     }
 
-    public static IEnumerable<LibraryEntry> Filter(IEnumerable<LibraryEntry> entries, string query, string category,
-                                                   string package, string partClass, bool inStockOnly) =>
-        entries.Where(e => Matches(e, query))
-               .Where(e => string.IsNullOrEmpty(category) || category == AnyCategory || e.Category == category)
-               .Where(e => string.IsNullOrWhiteSpace(package) || Contains(e.Footprint, package.Trim()) ||
-                           Contains(Segments(e.Name).LastOrDefault(), package.Trim()))
-               .Where(e => string.IsNullOrEmpty(partClass) || partClass == "Any" ||
-                           (e.Live?.PartClass ?? ClassOf(e.PartClass)) == partClass)
-               .Where(e => !inStockOnly || (e.Live != null && e.Live.Stock > 0));
+    /// <summary>
+    /// The entries matching the search words and every filter. An empty filter list means any;
+    /// several choices in one filter mean any of them (0402 or 0603).
+    /// </summary>
+    public static IEnumerable<LibraryEntry> Filter(IEnumerable<LibraryEntry> entries, string query,
+                                                   IReadOnlyCollection<string> categories,
+                                                   IReadOnlyCollection<string> packages,
+                                                   IReadOnlyCollection<string> classes, bool inStockOnly) {
+      var categorySet = new HashSet<string>((categories ?? Array.Empty<string>()).Where(c => c != AnyCategory));
+      var packageSet = new HashSet<string>((packages ?? Array.Empty<string>()).Select(PackageGroups.Key),
+                                           StringComparer.OrdinalIgnoreCase);
+      var classSet = new HashSet<string>((classes ?? Array.Empty<string>()).Where(c => c != "Any"),
+                                         StringComparer.OrdinalIgnoreCase);
+      return entries.Where(e => Matches(e, query))
+                    .Where(e => categorySet.Count == 0 || categorySet.Contains(e.Category))
+                    .Where(e => packageSet.Count == 0 || packageSet.Contains(PackageOf(e) ?? ""))
+                    .Where(e => classSet.Count == 0 || classSet.Contains((e.Live?.PartClass ?? ClassOf(e.PartClass)) ?? ""))
+                    .Where(e => !inStockOnly || (e.Live != null && e.Live.Stock > 0));
+    }
+
+    /// <summary>
+    /// The entry's package: JLCPCB's, once looked up, otherwise the last part of its name
+    /// ("CAP_100nF_10%_50V_X7R_0402" → 0402); chip sizes in their plain form.
+    /// </summary>
+    public static string PackageOf(LibraryEntry e) => PackageGroups.Key(e.Live?.Package ?? Segments(e.Name).LastOrDefault());
+
+    /// <summary>The packages in the library, most used first, for the package filter.</summary>
+    public static List<string> Packages(IEnumerable<LibraryEntry> entries) =>
+        entries.Select(PackageOf).Where(p => !string.IsNullOrEmpty(p))
+               .GroupBy(p => p, StringComparer.OrdinalIgnoreCase)
+               .OrderByDescending(g => g.Count()).ThenBy(g => g.Key, NaturalComparer.Instance)
+               .Select(g => g.Key).ToList();
 
     public static IEnumerable<LibraryEntry> Sort(IEnumerable<LibraryEntry> entries, LibrarySort sort) => sort switch {
       LibrarySort.Value => entries.OrderBy(e => e.Category).ThenBy(e => e.Value ?? double.MaxValue)

@@ -26,7 +26,9 @@ namespace EasyEDA_Loader {
     public string Keyword { get; set; }
     public string FirstCategory { get; set; }
     public string SecondCategory { get; set; }
-    public string Package { get; set; }
+
+    /// <summary>Exact JLCPCB package names; empty means any package.</summary>
+    public List<string> Packages { get; set; } = new List<string>();
     public bool InStockOnly { get; set; } = true;
     public bool BasicOnly { get; set; }
     public JlcSort Sort { get; set; }
@@ -60,6 +62,10 @@ namespace EasyEDA_Loader {
     /// <summary>The LCSC datasheet, when there is one.</summary>
     public string Datasheet { get; set; }
 
+    /// <summary>Small and large product photos (signed links that expire after about 30 minutes).</summary>
+    public string ThumbnailUrl { get; set; }
+    public string PhotoUrl { get; set; }
+
     /// <summary>Extra parts JLCPCB adds to an assembly order to cover losses (attrition).</summary>
     public int Attrition { get; set; }
 
@@ -85,6 +91,9 @@ namespace EasyEDA_Loader {
       return price ?? (PriceBreaks.Count > 0 ? PriceBreaks[0].Price : UnitPrice);
     }
 
+    private static string HttpsOrNull(string url) =>
+        url != null && url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ? url.Trim() : null;
+
     /// <summary>A part from one row of the parts library API.</summary>
     public static JlcPart FromJson(JToken item) {
       var breaks = (item["componentPrices"] as JArray ?? new JArray())
@@ -108,6 +117,8 @@ namespace EasyEDA_Loader {
         Datasheet = string.IsNullOrWhiteSpace((string)item["dataManualUrl"]) ? null : ((string)item["dataManualUrl"]).Trim(),
         Attrition = Math.Max(0, (int?)item["lossNumber"] ?? 0),
         MinimumOrder = Math.Max(1, (int?)item["leastPatchNumber"] ?? 1),
+        ThumbnailUrl = HttpsOrNull((string)item["minImageAccessIdUrl"]),
+        PhotoUrl = HttpsOrNull((string)item["productBigImageAccessIdUrl"]),
       };
       foreach (var (quantity, price) in breaks) {
         part.PriceBreaks.Add((quantity, price.Value));
@@ -163,52 +174,76 @@ namespace EasyEDA_Loader {
 
     public override string ToString() => Label;
 
-    private static readonly string[] ChipSizes = { "0201", "0402", "0603", "0805", "1206", "1210", "1812", "2010", "2512" };
+    // Package lists: the packages with the most parts in each JLCPCB category (counted from
+    // jlcpcb.com, December 2026), chip sizes first in size order. Metric, prefixed and other
+    // spellings of a chip size are one entry (see PackageGroups).
+    private static readonly string[] ResistorPackages = {
+      "01005", "0201", "0402", "0603", "0805", "1206", "1210", "1812", "2010", "2512", "0505", "0612", "0705",
+      "1020", "1218", "MELF-0204", "MELF-0207",
+    };
 
     public static readonly PassiveType[] All = {
       new PassiveType {
         Label = "Chip resistors (SMD)", Family = PassiveFamily.Resistor, FirstCategory = "Resistors",
-        SecondCategory = "Chip Resistor - Surface Mount", Packages = ChipSizes,
+        SecondCategory = "Chip Resistor - Surface Mount", Packages = ResistorPackages,
       },
       new PassiveType {
         Label = "Ceramic MLCC (SMD)", Family = PassiveFamily.Capacitor, FirstCategory = "Capacitors",
         SecondCategory = "Multilayer Ceramic Capacitors MLCC - SMD/SMT", HasDielectric = true,
-        Packages = new[] { "0201", "0402", "0603", "0805", "1206", "1210", "1812" },
+        Packages = new[] { "008004", "01005", "0201", "0402", "0603", "0805", "1206", "1210", "1808", "1812", "1825",
+                           "2220", "2225", "0505", "1111", "2211" },
       },
       new PassiveType {
         Label = "Tantalum", Family = PassiveFamily.Capacitor, FirstCategory = "Capacitors",
         SecondCategory = "Tantalum Capacitors",
-        Packages = new[] { "CASE-A-3216-18(mm)", "CASE-A-3216-16(mm)", "CASE-B-3528-21(mm)", "CASE-B-3528-19(mm)",
+        // JLCPCB lists the same case sizes both ways: 1206 = case A (3216), 1411 = B (3528),
+        // 2312 = C (6032), 2917 = D (7343).
+        Packages = new[] { "0603", "0805", "1206", "1210", "1411", "2312", "2917", "2824", "2910", "1507",
+                           "CASE-A-3216-18(mm)", "CASE-A-3216-16(mm)", "CASE-B-3528-21(mm)", "CASE-B-3528-19(mm)",
                            "CASE-C-6032-28(mm)", "CASE-D-7343-31(mm)", "CASE-E-7343-43(mm)" },
       },
       new PassiveType {
         Label = "Aluminium electrolytic (SMD)", Family = PassiveFamily.Capacitor, FirstCategory = "Capacitors",
         SecondCategory = "Aluminum Electrolytic Capacitors - SMD",
-        Packages = new[] { "SMD,D4xL5.4mm", "SMD,D5xL5.4mm", "SMD,D6.3xL5.4mm", "SMD,D6.3xL7.7mm",
-                           "SMD,D8xL10.5mm", "SMD,D10xL10.5mm" },
+        Packages = new[] { "SMD,D4xL5.4mm", "SMD,D4xL5.5mm", "SMD,D4xL5.8mm", "SMD,D5xL5.4mm", "SMD,D5xL5.5mm",
+                           "SMD,D5xL5.7mm", "SMD,D5xL5.8mm", "SMD,D6.3xL4.5mm", "SMD,D6.3xL5.4mm", "SMD,D6.3xL5.5mm",
+                           "SMD,D6.3xL5.7mm", "SMD,D6.3xL5.8mm", "SMD,D6.3xL6.1mm", "SMD,D6.3xL7.7mm", "SMD,D6.3xL8mm",
+                           "SMD,D8xL6.2mm", "SMD,D8xL6.5mm", "SMD,D8xL10mm", "SMD,D8xL10.2mm", "SMD,D8xL10.5mm",
+                           "SMD,D10xL10mm", "SMD,D10xL10.2mm", "SMD,D10xL10.5mm", "SMD,D12.5xL13.5mm", "SMD,D16xL16.5mm" },
       },
       new PassiveType {
         Label = "Polymer aluminium", Family = PassiveFamily.Capacitor, FirstCategory = "Capacitors",
         SecondCategory = "Polymer Aluminum Capacitors",
-        Packages = new[] { "SMD,D6.3xL5.9mm", "SMD,D6.3xL6mm", "SMD,D6.3xL7.7mm", "SMD,D10xL10mm" },
+        Packages = new[] { "SMD,D6.3xL5.8mm", "SMD,D6.3xL5.9mm", "SMD,D6.3xL6mm", "SMD,D6.3xL7.7mm", "SMD,D6.3xL8mm",
+                           "SMD,D8xL7mm", "SMD,D8xL12mm", "SMD,D10xL10mm", "SMD,D10xL12.7mm", "SMD,7.3x4.3mm",
+                           "SMD,4.3x7.3mm" },
       },
       new PassiveType {
         Label = "Inductors (SMD)", Family = PassiveFamily.Inductor, FirstCategory = "Inductors, Coils, Chokes",
-        SecondCategory = "Inductors (SMD)", Packages = new[] { "0201", "0402", "0603", "0805", "1206" },
+        SecondCategory = "Inductors (SMD)",
+        Packages = new[] { "01005", "0201", "0402", "0603", "0805", "1206", "1210", "1008", "1812", "0806", "03015",
+                           "SMD,1.8x1mm", "SMD,2.9x2.5mm", "SMD,2.9x2.8mm", "SMD,3x3mm", "SMD,4.5x3.6mm" },
       },
       new PassiveType {
         Label = "Power inductors", Family = PassiveFamily.Inductor, FirstCategory = "Inductors, Coils, Chokes",
         SecondCategory = "Power Inductors",
-        Packages = new[] { "0603", "0805", "1008", "1210", "SMD,3x3mm", "SMD,4x4mm", "SMD,5x5mm", "SMD,6x6mm", "SMD,8x8mm" },
+        Packages = new[] { "0402", "0603", "0805", "0806", "1007", "1008", "1210", "1212", "1616", "1812", "2424",
+                           "SMD,2.5x2.5mm", "SMD,2.9x2.7mm", "SMD,3x3mm", "SMD,4x4mm", "SMD,4.5x4mm", "SMD,4.7x4.7mm",
+                           "SMD,5x5mm", "SMD,5.8x5.2mm", "SMD,6x6mm", "SMD,7x7mm", "SMD,7.3x7.3mm", "SMD,7.8x7mm",
+                           "SMD,8x8mm", "SMD,10x10mm", "SMD,12x12mm", "SMD,12.5x12.5mm", "SMD,13.2x6.4mm" },
       },
       new PassiveType {
         Label = "Moulded power inductors", Family = PassiveFamily.Inductor, FirstCategory = "Inductors, Coils, Chokes",
         SecondCategory = "Molding Power Inductors",
-        Packages = new[] { "1008", "1210", "SMD,4.4x4.2mm", "SMD,5.4x5.2mm", "SMD,7x6.6mm", "SMD,11.5x10mm" },
+        Packages = new[] { "0603", "0805", "0806", "1008", "1210", "SMD,3x3mm", "SMD,4x4mm", "SMD,4.1x4.1mm",
+                           "SMD,4.4x4.2mm", "SMD,4.5x4.1mm", "SMD,5.2x5mm", "SMD,5.4x5.2mm", "SMD,5.5x5.3mm",
+                           "SMD,5.7x5.2mm", "SMD,6.6x6.4mm", "SMD,7x6.6mm", "SMD,7.1x6.6mm", "SMD,7.3x6.6mm",
+                           "SMD,7.7x6.6mm", "SMD,8.5x8mm", "SMD,11x10mm", "SMD,11.5x10mm", "SMD,13.5x12.6mm" },
       },
       new PassiveType {
         Label = "Ferrite beads", Family = PassiveFamily.FerriteBead, FirstCategory = "Filters",
-        SecondCategory = "Ferrite Beads", Packages = new[] { "0201", "0402", "0603", "0805", "1206" },
+        SecondCategory = "Ferrite Beads",
+        Packages = new[] { "01005", "0201", "0402", "0603", "0805", "1206", "1210", "0806", "1008", "1806", "1812", "2220" },
       },
     };
 
@@ -221,16 +256,18 @@ namespace EasyEDA_Loader {
 
     /// <summary>Ohms, farads, henries, or ohms of impedance at 100 MHz for ferrite beads.</summary>
     public double? Value { get; set; }
-    public string Package { get; set; }
 
-    /// <summary>Tolerance as JLCPCB shows it, e.g. "±1%".</summary>
-    public string Tolerance { get; set; }
+    /// <summary>Package groups (<see cref="PackageGroups.Key"/>); empty means any package.</summary>
+    public List<string> Packages { get; set; } = new List<string>();
+
+    /// <summary>Tolerances as JLCPCB shows them, e.g. "±1%"; empty means any.</summary>
+    public List<string> Tolerances { get; set; } = new List<string>();
 
     /// <summary>Minimum power (W), voltage (V) or current (A), depending on the family.</summary>
     public double? MinRating { get; set; }
 
-    /// <summary>Dielectric ("X7R", "C0G") for capacitors, TCR ("±100ppm/℃") for resistors.</summary>
-    public string Grade { get; set; }
+    /// <summary>Dielectrics ("X7R", "C0G") for capacitors, TCRs ("±100ppm/℃") for resistors; empty means any.</summary>
+    public List<string> Grades { get; set; } = new List<string>();
 
     public bool InStockOnly { get; set; } = true;
     public bool BasicOnly { get; set; }
@@ -292,22 +329,21 @@ namespace EasyEDA_Loader {
           return false;
         }
       }
-      if (!string.IsNullOrEmpty(q.Package) &&
-          !string.Equals(p.Package, q.Package, StringComparison.OrdinalIgnoreCase)) {
+      if (q.Packages.Count > 0 && !q.Packages.Select(PackageGroups.Key).Contains(PackageGroups.Key(p.Package))) {
         return false;
       }
-      if (!string.IsNullOrEmpty(q.Tolerance) &&
-          EngValue.Tolerance(p.Attr("Tolerance")) != EngValue.Tolerance(q.Tolerance)) {
+      if (q.Tolerances.Count > 0 &&
+          !q.Tolerances.Select(EngValue.Tolerance).Contains(EngValue.Tolerance(p.Attr("Tolerance")))) {
         return false;
       }
       if (q.MinRating.HasValue && !(EngValue.ParseQuantity(Rating(p, q.Family)) >= q.MinRating.Value * (1 - 1e-9))) {
         return false;
       }
-      if (!string.IsNullOrEmpty(q.Grade)) {
+      if (q.Grades.Count > 0) {
         string grade = p.Attr("Temperature Coefficient");
         bool ok = q.Family == PassiveFamily.Resistor
-            ? EngValue.TempCoefficient(grade) == EngValue.TempCoefficient(q.Grade)
-            : EngValue.Dielectric(grade) == EngValue.Dielectric(q.Grade);
+            ? q.Grades.Any(g => EngValue.TempCoefficient(grade) is { } t && t == EngValue.TempCoefficient(g))
+            : q.Grades.Any(g => EngValue.Dielectric(grade) is { } d && d == EngValue.Dielectric(g));
         if (!ok) {
           return false;
         }
@@ -317,5 +353,92 @@ namespace EasyEDA_Loader {
 
     private static bool NearlyEqual(double a, double b) =>
         Math.Abs(a - b) <= Math.Max(Math.Abs(a), Math.Abs(b)) * 1e-6;
+  }
+}
+
+namespace EasyEDA_Loader {
+  /// <summary>
+  /// JLCPCB spells many chip sizes several ways: "0402", "R0402", "C0402", "402",
+  /// "0402 (1005 Metric)", "0402(1005metric)". They are one size, so the filters show and match
+  /// them as one entry. Every other package is its own entry.
+  /// </summary>
+  public static class PackageGroups {
+    // Imperial chip size → metric size, for the "(1005 Metric)" spellings.
+    private static readonly Dictionary<string, string[]> Metric = new Dictionary<string, string[]> {
+      ["008004"] = new[] { "0201" },
+      ["01005"] = new[] { "0402" },
+      ["0201"] = new[] { "0603" },
+      ["0402"] = new[] { "1005" },
+      ["0603"] = new[] { "1608" },
+      ["0805"] = new[] { "2012" },
+      ["0806"] = new[] { "2016" },
+      ["1008"] = new[] { "2520" },
+      ["1206"] = new[] { "3216" },
+      ["1210"] = new[] { "3225" },
+      ["1806"] = new[] { "4516" },
+      ["1808"] = new[] { "4520" },
+      ["1812"] = new[] { "4532" },
+      ["2010"] = new[] { "5025" },
+      ["2220"] = new[] { "5750" },
+      ["2225"] = new[] { "5664", "5764" },
+      ["2512"] = new[] { "6332" },
+      ["0306"] = new[] { "0816" },
+      ["0405"] = new[] { "1012" },
+      ["0508"] = new[] { "1220" },
+      ["0612"] = new[] { "1632" },
+      ["1020"] = new[] { "2550" },
+      ["1218"] = new[] { "3246" },
+      ["1825"] = new[] { "4564" },
+    };
+
+    private static readonly System.Text.RegularExpressions.Regex Chip = new System.Text.RegularExpressions.Regex(
+        @"^[RCL]?(\d{4,6})(\s*\(\s*\d{4}\s*metric\s*\))?$",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    // Three-digit spellings JLCPCB uses for a few sizes.
+    private static readonly Dictionary<string, string> Short = new Dictionary<string, string> {
+      ["201"] = "0201",
+      ["402"] = "0402",
+      ["603"] = "0603",
+      ["805"] = "0805",
+    };
+
+    /// <summary>The entry a package belongs to: the plain chip size, or the package itself.</summary>
+    public static string Key(string package) {
+      string text = package?.Trim();
+      if (string.IsNullOrEmpty(text)) {
+        return text;
+      }
+      if (Short.TryGetValue(text, out string size)) {
+        return size;
+      }
+      var m = Chip.Match(text);
+      return m.Success ? m.Groups[1].Value : text;
+    }
+
+    /// <summary>
+    /// Every JLCPCB spelling of the given entries, for the search request (which matches exact
+    /// names). Results are also checked with <see cref="Key"/>, so a spelling missing here only
+    /// means fewer results from JLCPCB, never a wrong one.
+    /// </summary>
+    public static List<string> Aliases(IEnumerable<string> keys) {
+      var list = new List<string>();
+      foreach (string key in keys.Select(Key).Where(k => !string.IsNullOrEmpty(k)).Distinct()) {
+        list.Add(key);
+        if (!Chip.IsMatch(key) || key.Length < 4) {
+          continue;
+        }
+        list.AddRange(new[] { "R" + key, "C" + key, "L" + key });
+        list.AddRange(Short.Where(s => s.Value == key).Select(s => s.Key));
+        if (Metric.TryGetValue(key, out var metrics)) {
+          foreach (string metric in metrics) {
+            list.AddRange(new[] {
+              $"{key} ({metric} Metric)", $"{key}({metric}metric)", $"{key}({metric}Metric)", $"{key} ({metric} metric)",
+            });
+          }
+        }
+      }
+      return list.Distinct().ToList();
+    }
   }
 }

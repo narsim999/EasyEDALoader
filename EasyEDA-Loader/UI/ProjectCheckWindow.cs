@@ -308,7 +308,8 @@ namespace EasyEDA_Loader {
       _result = ProjectCheck.Evaluate(_lines, _parts, Boards, Fee);
       foreach (var line in _result.Lines) {
         // A replacement found earlier still has to cover this quantity.
-        if (line.Line.Lcsc != null && _replacements.TryGetValue(line.Line.Lcsc, out var r) && r.Part.Stock >= line.OrderQuantity) {
+        if (line.Line.Lcsc != null && _replacements.TryGetValue(line.Line.Lcsc, out var r) &&
+            r.Part.Stock >= PassiveSwap.RequiredStock(line.OrderQuantity, _settings.MinReplacementStock)) {
           line.Replacement = r.Part;
           line.ReplacementCheck = r.Check;
         }
@@ -369,7 +370,7 @@ namespace EasyEDA_Loader {
           _status.Text = $"Searching JLCPCB for replacements… {i + 1} of {lines.Count}";
           var line = lines[i];
           var candidates = await Task.Run(() => _jlcpcb.ReplacementCandidatesAsync(line.Part, _lifetime.Token), _lifetime.Token);
-          var best = PassiveSwap.Best(line.Part, candidates, line.OrderQuantity);
+          var best = PassiveSwap.Best(line.Part, candidates, line.OrderQuantity, _settings.MinReplacementStock);
           if (best.Part != null) {
             _replacements[line.Line.Lcsc] = best;
             ++found;
@@ -385,7 +386,8 @@ namespace EasyEDA_Loader {
       Recalculate();
       string skipped = notOurs.Count > 0 ? $" {notOurs.Count} line(s) were skipped: not placed from {_settings.SchLibName}." : "";
       Info(found == 0
-          ? "No Basic part with the same value and package and equal or better ratings is in stock." + skipped
+          ? $"No Basic part with the same value and package, equal or better ratings and at least " +
+            $"{_settings.MinReplacementStock:N0} in stock (and ten times the order) was found." + skipped
           : $"Found {found} replacement(s): each has the same value and package, and every rating the same or " +
             $"better. Tick the ones to use, then click Replace.{skipped}");
     }

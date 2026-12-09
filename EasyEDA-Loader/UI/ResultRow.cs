@@ -11,6 +11,7 @@ namespace EasyEDA_Loader {
     private bool _hasFootprint;
     private bool _has3d;
     private string _importNote;
+    private System.Windows.Media.ImageSource _thumbnail;
 
     public event PropertyChangedEventHandler PropertyChanged;
 
@@ -25,6 +26,9 @@ namespace EasyEDA_Loader {
         }
       }
     }
+
+    /// <summary>JLCPCB's small product photo, loaded in the background.</summary>
+    public System.Windows.Media.ImageSource Thumbnail { get => _thumbnail; set => Set(ref _thumbnail, value); }
 
     /// <summary>What adding the part will do ("Uses your RES template", "Can't add: …"), once known.</summary>
     public string ImportNote { get => _importNote; set => Set(ref _importNote, value); }

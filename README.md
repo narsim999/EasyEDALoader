@@ -30,6 +30,19 @@ Open **EasyEDA Loader+** from the **File** or **Tools** menu (schematics and PCB
 
 **In stock**, **Basic parts only** and **Sort by** (Basic first, stock, price low→high or
 high→low) apply to every tab. Stock and prices are fetched live from JLCPCB on every search.
+
+Package, tolerance, TCR and dielectric (and on My Library, category, package and class) are
+tick lists: tick any number (C0G and X7R, 0402 and 0603), or none for any. The lists hold the
+values JLCPCB actually uses in each category. JLCPCB spells many chip sizes several ways
+(`0402`, `R0402`, `C0402`, `402`, `0402 (1005 Metric)`), so each chip size is one entry that
+finds them all; other packages, such as `SMD,4x4mm`, are listed as JLCPCB names them, most
+common first. Rare packages are not listed (JLCPCB has over 2,000 for power inductors alone);
+find those on the Browse Categories tab, whose package list comes from the category's own
+results. Changing the part type keeps every other filter, and all filters are remembered
+between openings.
+
+Each result shows JLCPCB's product photo; click it (or the photo in the preview) to enlarge it.
+Photos load in the background and are kept on disk, so they never slow the search down.
 Click a row to preview its symbol, footprint and 3D model. The preview and the **Will add as**
 column say what adding the part will do before you click Add: "Uses your RES template", "Uses
 EasyEDA's symbol" (with the reason), or "Can't add: …". **Datasheet** opens the LCSC datasheet.
@@ -99,7 +112,11 @@ stock and is **the same or better on every point**:
   allowed, X7R → X5R is not);
 * inductors and beads: current at least as high, DC resistance no higher, same shielding.
 
-A rating JLCPCB does not list for either part blocks the replacement. Tick the replacements you
+A rating JLCPCB does not list for either part blocks the replacement. The replacement must
+also have plenty of stock: at least 10,000 (`MinReplacementStock`) and ten times the quantity
+the order needs, so it is never itself flagged as low stock. Basic resistors and capacitors
+usually have hundreds of thousands to millions in stock, so one below this is likely to run out
+before the order is placed. Tick the replacements you
 want and click **Replace**: a confirmation lists every part that will change with the
 specifications side by side. On confirmation the new parts are added to your library (with all
 the usual checks), then only the library link, parameters and footprint of the placed parts
@@ -204,12 +221,15 @@ checked before it is saved**, and a part that does not match exactly is not adde
 | `UseSymbolTemplates` | `true` to use the templates, `false` to always keep EasyEDA's symbols. |
 | `PlacementMode` | `Cursor` (part follows the cursor) or `Click` (click once to drop it). |
 | `PolygonPads` | `true` to draw EasyEDA polygon pads (see Safety checks); `false` (default) refuses parts that have them. |
+| `MinReplacementStock` | Least stock a Basic replacement must have (default 10,000; it also needs ten times the order quantity). |
+| `SearchFilters` | The search window's filter choices, remembered between openings. |
 | `ExtendedPartFee`, `DefaultBoards` | Project check: loading fee per Extended part (USD) and the board quantity it starts with. |
 | `PlaceInSchematic`, `CloseDocumentsAfterAdding`, `WindowMaximized` | Remembered from the window. |
 
 Import problems are logged to `import-errors.log` in the library folder. Downloaded EasyEDA
-symbols and footprints are kept for a week in `cache\easyeda` there (delete the folder to
-force fresh downloads); stock and prices are never cached.
+symbols and footprints are kept for a week in `cache\easyeda` there, and product photos for a
+month in `cache\photos` (delete a folder to force fresh downloads); stock and prices are never
+cached.
 
 ## Troubleshooting
 

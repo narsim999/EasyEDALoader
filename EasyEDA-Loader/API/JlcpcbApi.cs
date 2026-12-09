@@ -40,8 +40,8 @@ namespace EasyEDA_Loader {
         ["componentAttributeList"] = new JArray(),
         ["componentBrandList"] = new JArray(),
         ["paramList"] = new JArray(),
-        ["componentSpecificationList"] = string.IsNullOrWhiteSpace(search.Package)
-            ? new JArray() : new JArray(search.Package.Trim()),
+        ["componentSpecificationList"] = new JArray(search.Packages.Where(p => !string.IsNullOrWhiteSpace(p))
+                                                                   .Select(p => p.Trim()).Distinct()),
         ["stockFlag"] = search.InStockOnly,
       };
       if (search.BasicOnly) {
@@ -197,7 +197,7 @@ namespace EasyEDA_Loader {
         Keyword = PassiveSpecs.Keyword(query),
         FirstCategory = query.Type.FirstCategory,
         SecondCategory = query.Type.SecondCategory,
-        Package = query.Package,
+        Packages = PackageGroups.Aliases(query.Packages),
         InStockOnly = query.InStockOnly,
         BasicOnly = query.BasicOnly,
         Sort = query.Sort,
