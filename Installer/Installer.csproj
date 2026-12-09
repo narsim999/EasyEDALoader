@@ -16,8 +16,8 @@
     <RootNamespace>EasyEdaLoaderPlusSetup</RootNamespace>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>2.0.0</Version>
-    <FileVersion>2.0.0.0</FileVersion>
+    <Version>2.1.0</Version>
+    <FileVersion>2.1.0.0</FileVersion>
     <Product>EasyEDA Loader+</Product>
     <AssemblyTitle>EasyEDA Loader+ Setup</AssemblyTitle>
     <Description>Installs the EasyEDA Loader+ extension into Altium Designer</Description>

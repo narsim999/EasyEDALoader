@@ -107,31 +107,6 @@ namespace EasyEDA_Loader {
       return null;
     }
 
-    /// <summary>
-    /// Describes EasyEDA pins without a footprint pad and footprint pads without a pin, or null
-    /// when they agree. These come from EasyEDA's own data; the user should know about them.
-    /// </summary>
-    public static string FootprintNote(IReadOnlyList<SymbolData> parts, FootprintData footprint) {
-      var pads = footprint?.Shapes?.OfType<EeFootprintPad>()
-          .Select(p => p.Number?.Trim()).Where(n => !string.IsNullOrEmpty(n))
-          .ToHashSet(StringComparer.OrdinalIgnoreCase);
-      if (pads == null || pads.Count == 0) {
-        return null;
-      }
-      var pinNumbers = SymbolParts.AllPins(parts).Select(p => p.number)
-          .ToHashSet(StringComparer.OrdinalIgnoreCase);
-      var notes = new List<string>();
-      var noPad = pinNumbers.Where(n => !pads.Contains(n)).OrderBy(n => n, PinAssignment.PadOrder.Instance).ToList();
-      if (noPad.Count > 0) {
-        notes.Add($"symbol pin(s) {string.Join(", ", noPad)} have no footprint pad");
-      }
-      var noPin = pads.Where(n => !pinNumbers.Contains(n)).OrderBy(n => n, PinAssignment.PadOrder.Instance).ToList();
-      if (noPin.Count > 0) {
-        notes.Add($"footprint pad(s) {string.Join(", ", noPin)} are not connected to any symbol pin");
-      }
-      return notes.Count == 0 ? null : string.Join("; ", notes) + " (as in EasyEDA's data — check before use)";
-    }
-
     /// <summary>The pads a pin designator connects to through the model's pin map.</summary>
     private static IEnumerable<string> MappedPads(ISch_Implementation implementation, string designator) {
       var definer = implementation.GetState_SchDefinerByInterfaceDesignator(designator);

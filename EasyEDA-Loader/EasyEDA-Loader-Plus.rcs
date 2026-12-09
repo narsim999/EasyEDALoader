@@ -20,6 +20,17 @@ PL
     Description='Re-apply the _TEMPLATE_ symbols to parts already in the library'
 End
 
+PL
+    EasyEDA-Loader-Plus:EasyEDAPlusCheckProject
+    Command='EasyEDA-Loader-Plus:EasyEDAPlusCheckProject'
+    Caption='EasyEDA Loader+: Check Project with JLCPCB'
+    Image=''
+    Shortcut1=''
+    Shortcut2=''
+    Params=''
+    Description='Check stock, price and part class of the project with JLCPCB; export the assembly files'
+End
+
 Insertion _EEP1 TargetID='MNNoDocument_File' RefID0='NoDoc'
     Link _EEP2 PLID='EasyEDA-Loader-Plus:EasyEDAPlusRun'      End
 End
@@ -70,4 +81,12 @@ End
 
 Insertion _EEP25 TargetID='MNPCBMenu' InsertType='After' RefID0='MNPCB_Help10'
     Link _EEP26 PLID='EasyEDA-Loader-Plus:EasyEDAPlusRun'      End
+End
+
+Insertion _EEP27 TargetID='MNSchematic_Tools10' RefID0='SchDoc_Tools'
+    Link _EEP28 PLID='EasyEDA-Loader-Plus:EasyEDAPlusCheckProject'      End
+End
+
+Insertion _EEP29 TargetID='MNPCB_Tools10' RefID0='PcbDoc_Tools'
+    Link _EEP30 PLID='EasyEDA-Loader-Plus:EasyEDAPlusCheckProject'      End
 End

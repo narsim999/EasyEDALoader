@@ -24,22 +24,8 @@ namespace EasyEDA_Loader {
           string.Format(CultureInfo.InvariantCulture, "{0} at ({1:0.###}, {2:0.###}) mm", Name, X, Y);
     }
 
-    private static readonly HashSet<string> PadShapes = new HashSet<string> { "RECT", "OVAL", "ELLIPSE" };
-    private static readonly HashSet<string> CopperLayers = new HashSet<string> { "TopLayer", "BottomLayer", "Multi-Layer" };
-
     /// <summary>The first pad the plugin cannot create exactly, described for the user, or null.</summary>
-    public static string UnsupportedPad(FootprintData footprint) {
-      foreach (var pad in Pads(footprint)) {
-        if (!PadShapes.Contains(pad.Shape ?? "")) {
-          return $"pad {pad.Number} has a {pad.Shape?.ToLowerInvariant() ?? "unknown"} shape, which the plugin cannot draw";
-        }
-        string layer = footprint.Layers?.GetLayer(pad.Layer ?? "")?.Name;
-        if (layer == null || !CopperLayers.Contains(layer)) {
-          return $"pad {pad.Number} is on layer '{layer ?? pad.Layer}', not a copper layer";
-        }
-      }
-      return null;
-    }
+    public static string UnsupportedPad(FootprintData footprint) => FootprintRules.UnsupportedPad(footprint);
 
     /// <summary>The pads the footprint should have, from the EasyEDA data.</summary>
     public static List<Pad> Expected(FootprintData footprint, EeFootprintContext ctx) =>

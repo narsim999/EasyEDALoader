@@ -81,13 +81,56 @@ namespace EasyEDA_Loader {
     private const string EditorVersion = "6.4.19.5";
     private const string ProSite = "https://pro.easyeda.com";
 
-    /// <summary>Downloads the symbol, footprint and 3D model references for an LCSC part.</summary>
+    // Symbols and footprints rarely change, so downloads are kept on disk for a week: browsing the
+    // same parts again (or adding a BOM in several goes) needs fewer requests, which EasyEDA limits.
+    private static readonly TimeSpan CacheAge = TimeSpan.FromDays(7);
+
+    /// <summary>
+    /// The symbol, footprint and 3D model references for an LCSC part, from the disk cache when a
+    /// recent copy for this exact part is there, otherwise downloaded (and cached).
+    /// </summary>
     public async Task<Root> GetComponentJsonAsync(string lcscId, CancellationToken token) {
+      string cache = CachePath(lcscId);
+      try {
+        if (cache != null && File.Exists(cache) && DateTime.Now - File.GetLastWriteTime(cache) < CacheAge) {
+          var cached = JsonConvert.DeserializeObject<Root>(await File.ReadAllTextAsync(cache, token).ConfigureAwait(false));
+          if (IsFor(cached, lcscId)) {
+            return cached;
+          }
+        }
+      } catch (Exception ex) when (ex is IOException || ex is JsonException || ex is UnauthorizedAccessException) {
+        Log.Debug($"Ignoring cached {lcscId}: {ex.Message}");
+      }
+
       string url = $"https://easyeda.com/api/products/{Uri.EscapeDataString(lcscId)}/components" +
                    $"?version={EditorVersion}";
       string content = await Http.SendEasyedaAsync(() => new HttpRequestMessage(HttpMethod.Get, url), token)
           .ConfigureAwait(false);
-      return JsonConvert.DeserializeObject<Root>(content);
+      var root = JsonConvert.DeserializeObject<Root>(content);
+      if (cache != null && IsFor(root, lcscId)) {
+        try {
+          Directory.CreateDirectory(Path.GetDirectoryName(cache));
+          string temp = cache + ".tmp";
+          await File.WriteAllTextAsync(temp, content, token).ConfigureAwait(false);
+          File.Move(temp, cache, overwrite: true);
+        } catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) {
+          Log.Debug($"Could not cache {lcscId}: {ex.Message}");
+        }
+      }
+      return root;
+    }
+
+    /// <summary>Only data that names the requested part is cached or used from the cache.</summary>
+    private static bool IsFor(Root root, string lcscId) =>
+        root?.Component != null &&
+        string.Equals(root.Component.Lcsc?.Number?.Trim(), lcscId?.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    private static string CachePath(string lcscId) {
+      string code = lcscId?.Trim().ToUpperInvariant();
+      if (string.IsNullOrEmpty(code) || code.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) {
+        return null;
+      }
+      return Path.Combine(Settings.Current.LibraryFolder, "cache", "easyeda", code + ".json");
     }
 
     /// <summary>Loads a thumbnail image. Returns null on failure.</summary>
@@ -215,6 +258,7 @@ namespace EasyEDA_Loader {
         SubCategory = part.SecondCategory,
         Description = part.Description ?? "",
         PartClass = part.IsBasic ? "Basic Part" : part.IsPreferred ? "Preferred Part" : "Extended Part",
+        Datasheet = part.Datasheet,
       };
       foreach (var kvp in attributes) {
         facts.Attributes[kvp.Key] = kvp.Value;

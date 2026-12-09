@@ -16,6 +16,9 @@ namespace EasyEDA_Loader {
     /// <summary>Command that re-applies the symbol templates to every templated part.</summary>
     public const string ApplyTemplatesCommand = "EasyEDAPlusApplyTemplates";
 
+    /// <summary>Command that checks the open project against JLCPCB.</summary>
+    public const string CheckProjectCommand = "EasyEDAPlusCheckProject";
+
     /// <summary>Default folder (under Documents) holding the libraries and settings.</summary>
     public const string DefaultFolderName = "AltiumEEPlus";
   }

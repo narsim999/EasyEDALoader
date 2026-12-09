@@ -10,6 +10,7 @@ namespace EasyEDA_Loader {
     private bool _addToLibrary;
     private bool _hasFootprint;
     private bool _has3d;
+    private string _importNote;
 
     public event PropertyChangedEventHandler PropertyChanged;
 
@@ -24,6 +25,15 @@ namespace EasyEDA_Loader {
         }
       }
     }
+
+    /// <summary>What adding the part will do ("Uses your RES template", "Can't add: …"), once known.</summary>
+    public string ImportNote { get => _importNote; set => Set(ref _importNote, value); }
+
+    /// <summary>The part's name in the plugin's library, for My Library rows.</summary>
+    public string LibraryName { get; init; }
+
+    /// <summary>The LCSC datasheet, when known.</summary>
+    public string Datasheet => Jlc?.Datasheet ?? PartInfo?.Facts?.Datasheet;
 
     public bool HasFootprint { get => _hasFootprint; set => Set(ref _hasFootprint, value); }
     public bool Has3d { get => _has3d; set => Set(ref _has3d, value); }
@@ -74,12 +84,13 @@ namespace EasyEDA_Loader {
       };
     }
 
+    /// <summary>The JLCPCB listing the row came from, if any.</summary>
+    public JlcPart Jlc { get; set; }
+
     /// <summary>
     /// A row from the JLCPCB library. <paramref name="family"/> picks which specs fill the Value,
     /// Rating and Grade columns; without it the most common specs of any part are used.
     /// </summary>
-    /// <summary>The JLCPCB listing the row came from, if any.</summary>
-    public JlcPart Jlc { get; set; }
 
     public static ResultRow FromJlcpcb(JlcPart p, PassiveFamily? family = null) => new ResultRow {
       Jlc = p,
@@ -92,11 +103,11 @@ namespace EasyEDA_Loader {
                    "Illumination Color"),
       Tolerance = p.Attr("Tolerance"),
       Rating = family.HasValue
-          ? JlcpcbApi.Rating(p, family.Value)
+          ? PassiveSpecs.Rating(p, family.Value)
           : p.Attr("Voltage Rating", "Power(Watts)", "Drain to Source Voltage", "Voltage - DC Reverse(Vr)",
                    "Reverse Stand-Off Voltage (Vrwm)", "Zener Voltage(Nom)", "Current Rating"),
       Grade = family.HasValue
-          ? JlcpcbApi.Grade(p, family.Value)
+          ? PassiveSpecs.Grade(p, family.Value)
           : p.Attr("Temperature Coefficient", "Type"),
       Package = p.Package,
       Stock = p.Stock,
@@ -106,6 +117,22 @@ namespace EasyEDA_Loader {
       Description = p.Description,
       HasFootprint = true,
       Has3d = true,
+    };
+
+    /// <summary>A part already in the plugin's library, with live JLCPCB data once looked up.</summary>
+    public static ResultRow FromLibrary(LibraryEntry e) => new ResultRow {
+      Jlc = e.Live,
+      LibraryName = e.Name,
+      Lcsc = e.Lcsc,
+      Mpn = e.Mpn,
+      Manufacturer = e.Manufacturer,
+      Value = e.Comment,
+      Package = e.Live?.Package ?? e.Footprint,
+      Stock = e.Live?.Stock ?? 0,
+      UnitPrice = e.Live?.UnitPrice,
+      PartClass = e.Live?.PartClass ?? LibraryCatalog.ClassOf(e.PartClass),
+      Category = e.Category,
+      Description = e.Description,
     };
 
     private bool Set<T>(ref T field, T value, [CallerMemberName] string name = null) {

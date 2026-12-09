@@ -23,6 +23,7 @@ namespace EasyEDA_Loader {
     protected override void InitializeCommands() {
       RegisterCommand(PluginInfo.RunCommand, Run);
       RegisterCommand(PluginInfo.ApplyTemplatesCommand, ApplyTemplates);
+      RegisterCommand(PluginInfo.CheckProjectCommand, CheckProject);
     }
 
     private void RegisterCommand(string commandId, CommandProc command) {
@@ -46,9 +47,23 @@ namespace EasyEDA_Loader {
       var startDocument = startView?.GetOwnerDocument();
 
       var settings = Settings.Reload();
-      var window = new LoaderWindow();
+      var window = new LoaderWindow(() => LibraryReader.Read(settings));
       new WindowInteropHelper(window) { Owner = Process.GetCurrentProcess().MainWindowHandle };
-      if (window.ShowDialog() != true || window.SelectedComponents.Count == 0) {
+      if (window.ShowDialog() != true) {
+        return;
+      }
+      if (window.PlaceLibReference != null) {
+        if (startDocument != null) {
+          client.ShowDocument(startDocument);
+        }
+        if (IsSheet(AltiumApi.GlobalVars.SCHServer.GetCurrentSchDocument())) {
+          PlaceComponent(settings, window.PlaceLibReference);
+        } else {
+          ShowMessage($"Open a schematic sheet to place {window.PlaceLibReference}.", MessageBoxIcon.Information);
+        }
+        return;
+      }
+      if (window.SelectedComponents.Count == 0) {
         return;
       }
 
@@ -64,10 +79,55 @@ namespace EasyEDA_Loader {
       ReportProblems(summary);
 
       if (window.PlaceInSchematic && summary.LastLibReference != null &&
-          AltiumApi.GlobalVars.SCHServer.GetCurrentSchDocument() is ISch_Document sheet &&
-          sheet.GetState_ObjectId() == TObjectId.eSheet) {
+          IsSheet(AltiumApi.GlobalVars.SCHServer.GetCurrentSchDocument())) {
         PlaceComponent(settings, summary.LastLibReference);
       }
+    }
+
+    private static bool IsSheet(ISch_Document document) =>
+        document != null && document.GetState_ObjectId() == TObjectId.eSheet;
+
+    /// <summary>
+    /// Checks the focused project against JLCPCB, and applies the part replacements the user
+    /// confirmed: the new parts are added to the library, then the placed parts are relinked.
+    /// </summary>
+    private void CheckProject(IServerDocumentView context, ref string parameters) {
+      var settings = Settings.Reload();
+      var project = ProjectReader.Read(settings);
+      var window = new ProjectCheckWindow(project, settings);
+      new WindowInteropHelper(window) { Owner = Process.GetCurrentProcess().MainWindowHandle };
+      if (window.ShowDialog() != true || window.Swaps.Count == 0) {
+        return;
+      }
+
+      var client = AltiumApi.GlobalVars.Client;
+      var summary = new ComponentImporter(settings).Import(window.Selections);
+      var outcome = SchematicSwapper.Apply(settings, project.ProjectPath, window.Swaps, summary.LibReferences);
+      if (outcome.ChangedSheets.Count > 0) {
+        client.ShowDocument(client.GetDocumentByPath(outcome.ChangedSheets[0]));
+      }
+
+      var text = new StringBuilder();
+      if (outcome.Done.Count > 0) {
+        text.AppendLine("Replaced:");
+        outcome.Done.ForEach(d => text.AppendLine("  • " + d));
+        text.AppendLine();
+        text.AppendLine($"Changed sheets (not saved): {string.Join(", ", outcome.ChangedSheets.Select(System.IO.Path.GetFileName))}. " +
+                        "Check them and save, or close them without saving to undo. Then run Design » Update PCB " +
+                        "to apply the new footprints.");
+        text.AppendLine();
+      }
+      if (outcome.Refused.Count > 0) {
+        text.AppendLine("Not replaced:");
+        outcome.Refused.ForEach(d => text.AppendLine("  • " + d));
+        text.AppendLine();
+      }
+      if (summary.Failed.Count > 0) {
+        text.AppendLine("Could not add to the library:");
+        summary.Failed.ForEach(f => text.AppendLine("  • " + f));
+      }
+      ShowMessage(text.ToString().TrimEnd(),
+                  outcome.Refused.Count > 0 || summary.Failed.Count > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Information);
     }
 
     private void ApplyTemplates(IServerDocumentView context, ref string parameters) {

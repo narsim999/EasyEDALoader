@@ -19,6 +19,7 @@ using DevExpress.Xpf.Editors;
 using DevExpress.Xpf.Editors.Settings;
 using DevExpress.Xpf.Grid;
 using Microsoft.Win32;
+using static EasyEDA_Loader.UiKit;
 
 namespace EasyEDA_Loader {
   /// <summary>
@@ -27,7 +28,9 @@ namespace EasyEDA_Loader {
   ///  * General Search: part number, MPN or keyword (EasyEDA search as a fallback).
   ///  * Resistors, Capacitors, Inductors &amp; Ferrite Beads: filters like jlcpcb.com/parts.
   ///  * Browse Categories: the JLCPCB category tree, then refine within a category.
+  ///  * My Library: the parts already imported, to find and place them.
   /// Ticked parts stay in the list across searches so a whole BOM can be collected at once.
+  /// Keys: Enter searches, Space ticks the selected part, Ctrl+Enter adds (or places).
   /// </summary>
   public sealed class LoaderWindow : Window {
     private static readonly string[] ResistorTolerances = { "Any", "±0.1%", "±0.5%", "±1%", "±2%", "±5%" };
@@ -93,8 +96,30 @@ namespace EasyEDA_Loader {
     private JlcCategory _browseCategory;
     private bool _categoriesRequested;
 
+    // My Library
+    private static readonly string[] LibraryClasses = { "Any", "Basic", "Preferred", "Extended" };
+    private static readonly string[] LibrarySortLabels = { "Name", "Value", "Stock: high to low", "Price: low to high" };
+    private readonly Func<List<LibraryEntry>> _readLibrary;
+    private readonly TextEdit _libSearch = new TextEdit { Height = 24, Width = 300, NullText = "Name, value or part number, e.g. cap 100nF 0402" };
+    private readonly ComboBoxEdit _libCategory = Combo(LibraryCatalog.CategoryNames(), 130);
+    private readonly TextEdit _libPackage = new TextEdit { Height = 24, Width = 90, NullText = "Any package" };
+    private readonly ComboBoxEdit _libClass = Combo(LibraryClasses, 90);
+    private readonly ComboBoxEdit _libSort = Combo(LibrarySortLabels, 135);
+    private readonly CheckEdit _libInStock = new CheckEdit { Content = "In stock", Margin = new Thickness(0, 0, 14, 0) };
+    private readonly SimpleButton _libRefresh = Button("Get live stock", 105);
+    private List<LibraryEntry> _library;
+    private bool _libraryMode;
+    private List<ResultRow> _searchRows = new List<ResultRow>();
+
     // Results and actions
     private readonly GridControl _grid = new GridControl();
+    private GridColumn _addColumn;
+    private GridColumn _libraryColumn;
+    private GridColumn _importColumn;
+    private StackPanel _options;
+    private readonly SimpleButton _openBom = Button("Open BOM…", 90);
+    private readonly SimpleButton _datasheet = Button("Datasheet", 80);
+    private readonly TextBlock _importNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
     private GridColumn _valueColumn;
     private GridColumn _toleranceColumn;
     private GridColumn _ratingColumn;
@@ -140,10 +165,15 @@ namespace EasyEDA_Loader {
     /// <summary>The parts chosen for import, populated when the dialog closes with OK.</summary>
     public List<ComponentSelection> SelectedComponents { get; } = new List<ComponentSelection>();
 
+    /// <summary>A My Library part to place, set when the dialog closes with Place.</summary>
+    public string PlaceLibReference { get; private set; }
+
     public bool CloseDocuments => _closeDocs.IsChecked == true;
     public bool PlaceInSchematic => _place.IsChecked == true;
 
-    public LoaderWindow() {
+    /// <param name="readLibrary">Reads the parts already in the plugin's library (My Library tab).</param>
+    public LoaderWindow(Func<List<LibraryEntry>> readLibrary = null) {
+      _readLibrary = readLibrary;
       Title = $"{PluginInfo.DisplayName} — JLCPCB / LCSC parts";
       Width = 1220;
       Height = 720;
@@ -181,7 +211,7 @@ namespace EasyEDA_Loader {
       Content = BuildLayout();
       WireEvents();
       Loaded += (s, e) => {
-        ApplyAltiumTheme();
+        ApplyAltiumTheme(this);
         _keywordBox.Focus();
       };
     }
@@ -206,7 +236,10 @@ namespace EasyEDA_Loader {
       tabs.Items.Add(new DXTabItem { Header = "Inductors & Ferrite Beads", Content = BuildInductorPanel() });
       var browseTab = new DXTabItem { Header = "Browse Categories", Content = BuildBrowsePanel() };
       tabs.Items.Add(browseTab);
+      var libraryTab = new DXTabItem { Header = "My Library", Content = BuildLibraryPanel() };
+      tabs.Items.Add(libraryTab);
       tabs.SelectionChanged += async (s, e) => {
+        SetLibraryMode(tabs.SelectedItem == libraryTab);
         if (tabs.SelectedItem == browseTab) {
           await LoadCategoriesAsync();
         }
@@ -214,7 +247,7 @@ namespace EasyEDA_Loader {
       Grid.SetRow(tabs, 0);
       root.Children.Add(tabs);
 
-      var options = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(14, 0, 12, 6) };
+      var options = _options = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(14, 0, 12, 6) };
       options.Children.Add(_inStock);
       options.Children.Add(_basicOnly);
       options.Children.Add(Label("Sort by"));
@@ -255,16 +288,23 @@ namespace EasyEDA_Loader {
       var preview = new Grid { Margin = new Thickness(0, 12, 12, 12) };
       preview.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
       preview.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+      preview.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
       preview.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
       preview.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-      preview.Children.Add(new TextBlock { Text = "Preview", FontSize = 14, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) });
-      Grid.SetRow(_thumbnail, 1);
+      var title = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+      DockPanel.SetDock(_datasheet, Dock.Right);
+      title.Children.Add(_datasheet);
+      title.Children.Add(new TextBlock { Text = "Preview", FontSize = 14, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+      preview.Children.Add(title);
+      Grid.SetRow(_importNote, 1);
+      preview.Children.Add(_importNote);
+      Grid.SetRow(_thumbnail, 2);
       _thumbnail.Margin = new Thickness(0, 0, 0, 8);
       preview.Children.Add(_thumbnail);
       _symbolView.Margin = new Thickness(0, 0, 0, 8);
-      Grid.SetRow(_symbolView, 2);
+      Grid.SetRow(_symbolView, 3);
       preview.Children.Add(_symbolView);
-      Grid.SetRow(_footprintView, 3);
+      Grid.SetRow(_footprintView, 4);
       preview.Children.Add(_footprintView);
 
       var previewBorder = new Border {
@@ -281,6 +321,10 @@ namespace EasyEDA_Loader {
 
     private UIElement BuildGeneralPanel() {
       var panel = new DockPanel { Margin = new Thickness(8) };
+      DockPanel.SetDock(_openBom, Dock.Right);
+      _openBom.Margin = new Thickness(8, 0, 0, 0);
+      _openBom.ToolTip = "Look up every LCSC number in a BOM file (CSV, TSV or Excel .xlsx)";
+      panel.Children.Add(_openBom);
       var search = SearchButton(GeneralSearchAsync);
       DockPanel.SetDock(search, Dock.Right);
       search.Margin = new Thickness(8, 0, 0, 0);
@@ -356,6 +400,22 @@ namespace EasyEDA_Loader {
       return panel;
     }
 
+    private UIElement BuildLibraryPanel() {
+      var panel = new WrapPanel { Margin = new Thickness(8), Orientation = Orientation.Horizontal };
+      foreach (var (label, editor) in new (string, FrameworkElement)[] {
+                 ("Search", _libSearch), ("Category", _libCategory), ("Package", _libPackage), ("Class", _libClass),
+                 ("Sort by", _libSort) }) {
+        var field = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 14, 2) };
+        field.Children.Add(Label(label));
+        field.Children.Add(editor);
+        panel.Children.Add(field);
+      }
+      _libInStock.VerticalAlignment = VerticalAlignment.Center;
+      panel.Children.Add(_libInStock);
+      panel.Children.Add(_libRefresh);
+      return panel;
+    }
+
     private void ConfigureGrid() {
       _grid.AutoGenerateColumns = AutoGenerateColumnsMode.None;
       _grid.SelectionMode = MultiSelectMode.Row;
@@ -382,7 +442,8 @@ namespace EasyEDA_Loader {
         _grid.Columns.Add(column);
         return column;
       }
-      Column(nameof(ResultRow.AddToLibrary), "Add", 42, new CheckEditSettings());
+      _addColumn = Column(nameof(ResultRow.AddToLibrary), "Add", 42, new CheckEditSettings());
+      _libraryColumn = Column(nameof(ResultRow.LibraryName), "Library part", 230);
       Column(nameof(ResultRow.Lcsc), "LCSC", 80);
       Column(nameof(ResultRow.Mpn), "MPN", 150);
       _valueColumn = Column(nameof(ResultRow.Value), "Value", 75);
@@ -393,6 +454,7 @@ namespace EasyEDA_Loader {
       Column(nameof(ResultRow.Stock), "Stock", 80, new TextEditSettings { DisplayFormat = "N0", HorizontalContentAlignment = EditSettingsHorizontalAlignment.Right });
       Column(nameof(ResultRow.UnitPrice), "Price", 70, new TextEditSettings { DisplayFormat = "$0.0000", HorizontalContentAlignment = EditSettingsHorizontalAlignment.Right });
       Column(nameof(ResultRow.PartClass), "Class", 70);
+      _importColumn = Column(nameof(ResultRow.ImportNote), "Will add as", 190);
       Column(nameof(ResultRow.Manufacturer), "Manufacturer", 130);
       Column(nameof(ResultRow.Category), "Category", 150);
       Column(nameof(ResultRow.HasFootprint), "FP", 34, new CheckEditSettings());
@@ -437,13 +499,51 @@ namespace EasyEDA_Loader {
           }
         };
         view.RowDoubleClick += (s, e) => {
-          if (e.HitInfo.Column?.FieldName != nameof(ResultRow.AddToLibrary) &&
-              _grid.GetRow(e.HitInfo.RowHandle) is ResultRow row) {
+          if (_libraryMode) {
+            PlaceCurrent();
+          } else if (e.HitInfo.Column?.FieldName != nameof(ResultRow.AddToLibrary) &&
+                     _grid.GetRow(e.HitInfo.RowHandle) is ResultRow row) {
             row.AddToLibrary = !row.AddToLibrary;
           }
         };
+        view.PreviewKeyDown += (s, e) => {
+          if (e.Key == Key.Space && !_libraryMode && _grid.CurrentItem is ResultRow row) {
+            row.AddToLibrary = !row.AddToLibrary;
+            e.Handled = true;
+          }
+        };
       }
-      _add.Click += async (s, e) => await AddSelectedAsync();
+      PreviewKeyDown += async (s, e) => {
+        if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control) {
+          e.Handled = true;
+          if (_libraryMode) {
+            PlaceCurrent();
+          } else if (_add.IsEnabled) {
+            await AddSelectedAsync();
+          }
+        }
+      };
+      _add.Click += async (s, e) => {
+        if (_libraryMode) {
+          PlaceCurrent();
+        } else {
+          await AddSelectedAsync();
+        }
+      };
+      _openBom.Click += async (s, e) => await OpenBomAsync();
+      _datasheet.Click += (s, e) => OpenLink((_grid.CurrentItem as ResultRow)?.Datasheet);
+      _libSearch.EditValueChanged += (s, e) => ShowLibrary();
+      _libCategory.EditValueChanged += (s, e) => ShowLibrary();
+      _libPackage.EditValueChanged += (s, e) => ShowLibrary();
+      _libClass.EditValueChanged += (s, e) => ShowLibrary();
+      _libSort.EditValueChanged += (s, e) => ShowLibrary();
+      _libInStock.EditValueChanged += async (s, e) => {
+        if (_libInStock.IsChecked == true && _library != null && _library.Any(l => l.Live == null && l.Lcsc != null)) {
+          await RefreshLibraryStockAsync();
+        }
+        ShowLibrary();
+      };
+      _libRefresh.Click += async (s, e) => await RefreshLibraryStockAsync();
       _cancel.Click += (s, e) => {
         DialogResult = false;
         Close();
@@ -453,10 +553,16 @@ namespace EasyEDA_Loader {
     }
 
     private void UpdateButtons() {
-      int count = _rows.Count(r => r.AddToLibrary);
-      _add.IsEnabled = count > 0;
-      _add.Content = count > 1 ? $"Add {count} to library" : "Add to library";
+      if (_libraryMode) {
+        _add.IsEnabled = (_grid.CurrentItem as ResultRow)?.LibraryName != null;
+        _add.Content = "Place";
+      } else {
+        int count = _rows.Count(r => r.AddToLibrary);
+        _add.IsEnabled = count > 0;
+        _add.Content = count > 1 ? $"Add {count} to library" : "Add to library";
+      }
       _saveModel.IsEnabled = _currentModel != null;
+      _datasheet.IsEnabled = PartClassifier.SafeUrl((_grid.CurrentItem as ResultRow)?.Datasheet) != null;
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -529,7 +635,7 @@ namespace EasyEDA_Loader {
         _pagedSearch.Page++;
         var page = await Task.Run(() => _jlcpcb.SearchAsync(_pagedSearch, _lifetime.Token), _lifetime.Token);
         var have = new HashSet<string>(_rows.Select(r => r.Lcsc), StringComparer.OrdinalIgnoreCase);
-        foreach (var part in JlcpcbApi.Order(page.Parts, _pagedSearch.Sort).Where(p => !have.Contains(p.LcscCode))) {
+        foreach (var part in PassiveSpecs.Order(page.Parts, _pagedSearch.Sort).Where(p => !have.Contains(p.LcscCode))) {
           var row = ResultRow.FromJlcpcb(part);
           row.CheckedChanged = _ => {
             UpdateButtons();
@@ -582,7 +688,8 @@ namespace EasyEDA_Loader {
       };
       foreach (var (column, value) in new (GridColumn, Func<ResultRow, string>)[] {
                  (_valueColumn, r => r.Value), (_toleranceColumn, r => r.Tolerance),
-                 (_ratingColumn, r => r.Rating), (_gradeColumn, r => r.Grade) }) {
+                 (_ratingColumn, r => r.Rating), (_gradeColumn, r => r.Grade),
+                 (_libraryColumn, r => r.LibraryName), (_importColumn, r => r.ImportNote) }) {
         column.Visible = _rows.Any(r => !string.IsNullOrWhiteSpace(value(r)));
       }
     }
@@ -616,7 +723,7 @@ namespace EasyEDA_Loader {
       var page = await Task.Run(() => _jlcpcb.SearchAsync(search, token), token);
       if (page.Parts.Count > 0) {
         // An exact LCSC or MPN match goes first.
-        var rows = JlcpcbApi.Order(page.Parts, search.Sort)
+        var rows = PassiveSpecs.Order(page.Parts, search.Sort)
             .OrderByDescending(p => string.Equals(p.LcscCode, keyword, StringComparison.OrdinalIgnoreCase) ||
                                     string.Equals(p.Mpn, keyword, StringComparison.OrdinalIgnoreCase))
             .Select(p => ResultRow.FromJlcpcb(p))
@@ -640,23 +747,9 @@ namespace EasyEDA_Loader {
     /// <summary>Looks up each LCSC number on its own (a few at a time) and lists the exact matches.</summary>
     private async Task<SearchOutcome> CodeListSearchAsync(List<string> tokens, CancellationToken token) {
       var codes = tokens.Select(t => t.ToUpperInvariant()).Distinct().ToList();
-      using var gate = new SemaphoreSlim(2);
-      var found = await Task.WhenAll(codes.Select(code => Task.Run(async () => {
-        await gate.WaitAsync(token).ConfigureAwait(false);
-        try {
-          var page = await _jlcpcb.SearchAsync(new JlcSearch {
-            Keyword = code,
-            InStockOnly = false,
-            Sort = JlcSort.StockHighToLow,
-            PageSize = 25,
-          }, token).ConfigureAwait(false);
-          return page.Parts.FirstOrDefault(p => string.Equals(p.LcscCode, code, StringComparison.OrdinalIgnoreCase));
-        } finally {
-          gate.Release();
-        }
-      }, token)));
-      var missing = codes.Where((code, i) => found[i] == null).ToList();
-      var rows = found.Where(p => p != null).Select(p => ResultRow.FromJlcpcb(p)).ToList();
+      var found = await Task.Run(() => _jlcpcb.LookupAsync(codes, token), token);
+      var missing = codes.Where(code => !found.ContainsKey(code)).ToList();
+      var rows = codes.Where(found.ContainsKey).Select(code => ResultRow.FromJlcpcb(found[code])).ToList();
       return new SearchOutcome {
         Rows = rows,
         Total = rows.Count,
@@ -751,7 +844,7 @@ namespace EasyEDA_Loader {
       return Task.Run(async () => {
         var page = await _jlcpcb.SearchAsync(search, token).ConfigureAwait(false);
         return new SearchOutcome {
-          Rows = JlcpcbApi.Order(page.Parts, search.Sort).Select(p => ResultRow.FromJlcpcb(p)).ToList(),
+          Rows = PassiveSpecs.Order(page.Parts, search.Sort).Select(p => ResultRow.FromJlcpcb(p)).ToList(),
           Total = page.Total,
           Paged = search,
         };
@@ -849,6 +942,119 @@ namespace EasyEDA_Loader {
         MessageBox.Show(this, message, PluginInfo.DisplayName, MessageBoxButton.OK, MessageBoxImage.Information);
 
     // ---------------------------------------------------------------------------------------------
+    // BOM files and My Library
+    // ---------------------------------------------------------------------------------------------
+
+    /// <summary>Looks up every LCSC number in a BOM file; the parts found are ticked.</summary>
+    private async Task OpenBomAsync() {
+      var dialog = new OpenFileDialog {
+        Title = "Open a BOM",
+        Filter = "BOM files (*.csv;*.tsv;*.txt;*.xlsx)|*.csv;*.tsv;*.txt;*.xlsx|All files (*.*)|*.*",
+      };
+      if (dialog.ShowDialog(this) != true) {
+        return;
+      }
+      List<string> codes;
+      try {
+        codes = BomFile.ReadCodes(dialog.FileName);
+      } catch (Exception ex) when (ex is FormatException || ex is IOException || ex is InvalidDataException ||
+                                   ex is System.Xml.XmlException || ex is UnauthorizedAccessException) {
+        Info($"{Path.GetFileName(dialog.FileName)}: {ex.Message}");
+        return;
+      }
+      if (codes.Count == 0) {
+        Info($"The LCSC column of {Path.GetFileName(dialog.FileName)} has no LCSC numbers.");
+        return;
+      }
+      _keywordBox.Text = string.Join(", ", codes);
+      await RunSearchAsync(token => CodeListSearchAsync(codes, token));
+    }
+
+    /// <summary>Switches the results between search results and the parts in the library.</summary>
+    private void SetLibraryMode(bool on) {
+      if (on == _libraryMode) {
+        return;
+      }
+      _libraryMode = on;
+      if (on) {
+        _searchRows = _rows.ToList();
+        if (_library == null) {
+          try {
+            _library = _readLibrary?.Invoke() ?? new List<LibraryEntry>();
+          } catch (Exception ex) {
+            _library = new List<LibraryEntry>();
+            Info($"Could not read your library: {ex.Message}");
+          }
+        }
+        ShowLibrary();
+      } else {
+        _rows.Clear();
+        foreach (var row in _searchRows) {
+          _rows.Add(row);
+        }
+        ConfigureSpecColumns(null);
+        UpdateStatus();
+      }
+      var visibility = on ? Visibility.Collapsed : Visibility.Visible;
+      _addColumn.Visible = !on;
+      _options.Visibility = visibility;
+      _closeDocs.Visibility = visibility;
+      _place.Visibility = visibility;
+      UpdateButtons();
+    }
+
+    private void ShowLibrary() {
+      if (!_libraryMode || _library == null) {
+        return;
+      }
+      var shown = LibraryCatalog.Sort(
+          LibraryCatalog.Filter(_library, _libSearch.Text, _libCategory.EditValue as string, _libPackage.Text,
+                                _libClass.EditValue as string, _libInStock.IsChecked == true),
+          (LibrarySort)Math.Max(0, _libSort.SelectedIndex)).ToList();
+      _rows.Clear();
+      foreach (var entry in shown) {
+        _rows.Add(ResultRow.FromLibrary(entry));
+      }
+      ConfigureSpecColumns(null);
+      _loadMore.Visibility = Visibility.Collapsed;
+      bool live = _library.Any(e => e.Live != null);
+      _status.Text = _library.Count == 0
+          ? $"No parts in {Settings.Current.SchLibName} yet"
+          : $"{shown.Count} of {_library.Count} library parts" + (live ? $" · live {_fetchedAt:HH:mm}" : "");
+      UpdateButtons();
+    }
+
+    private async Task RefreshLibraryStockAsync() {
+      var codes = _library?.Where(e => e.Lcsc != null).Select(e => e.Lcsc).Distinct().ToList() ?? new List<string>();
+      if (codes.Count == 0) {
+        return;
+      }
+      SetSearching(true);
+      try {
+        var progress = new Progress<int>(n => _status.Text = $"Getting live stock… {n} of {codes.Count}");
+        var found = await Task.Run(() => _jlcpcb.LookupAsync(codes, _lifetime.Token, progress), _lifetime.Token);
+        foreach (var entry in _library) {
+          entry.Live = entry.Lcsc != null && found.TryGetValue(entry.Lcsc, out var part) ? part : null;
+        }
+        _fetchedAt = DateTime.Now;
+      } catch (OperationCanceledException) {
+      } catch (Exception ex) {
+        Info($"Getting live stock failed: {ex.Message}");
+      } finally {
+        SetSearching(false);
+      }
+      ShowLibrary();
+    }
+
+    private void PlaceCurrent() {
+      if (_grid.CurrentItem is ResultRow { LibraryName: { } name }) {
+        PlaceLibReference = name;
+        DialogResult = true;
+        Close();
+      }
+    }
+
+    // ---------------------------------------------------------------------------------------------
     // Preview
     // ---------------------------------------------------------------------------------------------
 
@@ -859,6 +1065,7 @@ namespace EasyEDA_Loader {
       var token = _previewCts.Token;
 
       _thumbnail.Source = null;
+      _importNote.Text = row?.LibraryName != null ? $"In your library as {row.LibraryName}" : row?.ImportNote;
       _symbolCanvas.Children.Clear();
       _footprintCanvas.Children.Clear();
       _currentModel = null;
@@ -875,6 +1082,12 @@ namespace EasyEDA_Loader {
         var component = row.Component.Component;
         row.HasFootprint = component.PackageDetail?.Footprint != null;
         row.Has3d = component.PackageDetail?.Footprint?.GetModel() != null;
+        if (row.LibraryName == null) {
+          var facts = row.PartInfo?.Facts ?? (row.Jlc != null ? EasyedaApi.FromJlcPart(row.Jlc).Facts : null);
+          row.ImportNote = ImportPreview.Describe(component, facts, Settings.Current.UseSymbolTemplates);
+          _importNote.Text = row.ImportNote;
+          _importColumn.Visible = true;
+        }
 
         // Multi-part symbols are previewed with the pins of every part in one box.
         List<EeSymbolShape> symbolShapes = null;
@@ -937,6 +1150,9 @@ namespace EasyEDA_Loader {
             // EasyEDA's product search does not always find a part by its number; the JLCPCB
             // listing has the same facts.
             row.PartInfo = infoTask.Result ?? (row.Jlc != null ? EasyedaApi.FromJlcPart(row.Jlc) : null);
+            if (row.PartInfo?.Facts != null && row.PartInfo.Facts.Datasheet == null) {
+              row.PartInfo.Facts.Datasheet = row.Jlc?.Datasheet;
+            }
             row.Component = jsonTask.Result;
             int n = Interlocked.Increment(ref done);
             _ = Dispatcher.BeginInvoke(() => _status.Text = $"Downloading part data… {n} of {chosen.Count}");
@@ -1088,52 +1304,11 @@ namespace EasyEDA_Loader {
       };
     }
 
-    private static TextBlock Label(string text) =>
-        new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
-
-    private static SimpleButton Button(string text, double width) =>
-        new SimpleButton { Content = text, Width = width, Height = 24 };
-
     private static ScrollViewer PreviewViewer(Canvas canvas) => new ScrollViewer {
       Background = Brushes.Black,
       HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
       VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
       Content = canvas,
     };
-
-    /// <summary>Matches the window background and text colour to Altium's current skin.</summary>
-    private void ApplyAltiumTheme() {
-      Brush background;
-      Brush foreground;
-      try {
-        var skin = DevExpress.Skins.CommonSkins.GetSkin(new DevExpress.LookAndFeel.UserLookAndFeel(this));
-        var window = skin.Colors.GetColor("Window");
-        var text = skin.Colors.GetColor("WindowText");
-        background = new SolidColorBrush(Color.FromArgb(window.A, window.R, window.G, window.B));
-        foreground = new SolidColorBrush(Color.FromArgb(text.A, text.R, text.G, text.B));
-      } catch (Exception ex) {
-        Log.Debug($"Theme detection failed, using dark defaults: {ex.Message}");
-        background = new SolidColorBrush(Color.FromRgb(45, 45, 48));
-        foreground = new SolidColorBrush(Color.FromRgb(241, 241, 241));
-      }
-      if (Content is Panel panel) {
-        panel.Background = background;
-      }
-      Resources[SystemColors.WindowTextBrushKey] = foreground;
-      ApplyForeground(this, foreground);
-    }
-
-    private static void ApplyForeground(DependencyObject parent, Brush brush) {
-      int count = VisualTreeHelper.GetChildrenCount(parent);
-      for (int i = 0; i < count; ++i) {
-        var child = VisualTreeHelper.GetChild(parent, i);
-        if (child is TextBlock text) {
-          text.Foreground = brush;
-        } else if (child is ContentControl content && child is not GridControl) {
-          content.Foreground = brush;
-        }
-        ApplyForeground(child, brush);
-      }
-    }
   }
 }

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Unit tests for the JLCPCB features that need no Altium: run with `dotnet run`. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <LangVersion>10.0</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" Condition="'$(NewtonsoftJsonPath)' == ''" />
+    <Reference Include="Newtonsoft.Json" Condition="'$(NewtonsoftJsonPath)' != ''"><HintPath>$(NewtonsoftJsonPath)</HintPath></Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../EasyEDA-Loader/Parts/EngValue.cs" />
+    <Compile Include="../../EasyEDA-Loader/API/JlcModels.cs" />
+    <Compile Include="../../EasyEDA-Loader/Jlc/*.cs" />
+    <None Include="Data/*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

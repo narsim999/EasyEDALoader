@@ -17,7 +17,7 @@ Windows SmartScreen may show "Windows protected your PC" for a downloaded copy; 
 ## Using it
 
 Open **EasyEDA Loader+** from the **File** or **Tools** menu (schematics and PCBs also have an
-**EasyEDA Loader+** menu). The window has five tabs:
+**EasyEDA Loader+** menu). The window has six tabs:
 
 | Tab | What it does |
 | --- | --- |
@@ -26,10 +26,21 @@ Open **EasyEDA Loader+** from the **File** or **Tools** menu (schematics and PCB
 | **Capacitors** | Type (ceramic, tantalum, aluminium, polymer), value (`100n`, `4u7`), package, tolerance, minimum voltage, dielectric. |
 | **Inductors & Ferrite Beads** | Type (inductor, power inductor, ferrite bead), value or impedance @ 100 MHz, package, tolerance, minimum current. |
 | **Browse Categories** | The JLCPCB category tree, sorted A–Z with part counts, like jlcpcb.com/parts. Type in the finder ("mosfet", "ldo"), pick a sub-category, then refine by keyword and package. **Load more** fetches the next page. |
+| **My Library** | The parts already in your library. Search the way they are named (`cap 100nF 0402`, `res_4k7`, `cap_10nf`; values match by value, so `4.7k` finds `4k7` and `10n` does not find `100nF`), or by MPN or LCSC number. Filter by category, package and part class, sort by name, value, stock or price. **Get live stock** fetches current stock and prices. **Place** (or double-click) puts the part on the cursor. |
 
 **In stock**, **Basic parts only** and **Sort by** (Basic first, stock, price low→high or
 high→low) apply to every tab. Stock and prices are fetched live from JLCPCB on every search.
-Click a row to preview its symbol, footprint and 3D model.
+Click a row to preview its symbol, footprint and 3D model. The preview and the **Will add as**
+column say what adding the part will do before you click Add: "Uses your RES template", "Uses
+EasyEDA's symbol" (with the reason), or "Can't add: …". **Datasheet** opens the LCSC datasheet.
+
+**Open BOM…** (General Search) reads a BOM file – CSV, TSV or Excel `.xlsx` – and looks up every
+LCSC number in its LCSC column (headed `LCSC`, `LCSC Part #`, `JLCPCB Part #` or
+`Supplier Part`). Only that column is read, because capacitor designators such as `C12` look
+exactly like LCSC numbers.
+
+Keys: **Enter** searches, **Space** ticks the selected part, **Ctrl+Enter** adds the ticked parts
+(or places the selected part on the My Library tab).
 
 Tick the parts you want and click **Add to library**. Ticked parts stay ticked when you search
 again, so a whole BOM can be collected and added in one go. With **Place in schematic** ticked
@@ -51,8 +62,69 @@ not connect (often a thermal pad).
   `JLCPCB Part Class`, plus the LCSC attributes. The description is the MPN followed by the full
   LCSC description.
 * **Footprint and 3D model** – the 3D model is centred on the footprint and seated on the board.
+* **Datasheet** – a `Datasheet` parameter and a clickable datasheet link (Altium's
+  `ComponentLink1`), when LCSC has one.
 * **No duplicates** – a part already in the library (same LCSC number) is reused, not added
   again.
+
+## Checking a project with JLCPCB
+
+**Tools → EasyEDA Loader+: Check Project with JLCPCB** (schematic or PCB) compiles the open
+project and looks up every BOM line on JLCPCB. Fitted parts are grouped by LCSC number;
+mechanical, graphical, net-tie and not-fitted (current variant) parts are left out.
+
+* **Per line**: stock, part class, the quantity JLCPCB will buy (boards × parts + JLCPCB's
+  attrition, at least its minimum order), unit price at that quantity, and cost. Problems are
+  listed: no LCSC number, not in the JLCPCB library, out of stock, low stock (less than 10× the
+  need), or an LCSC number whose MPN differs from the design's.
+* **Totals** for the number of boards you enter (default 5): parts plus the loading fee per
+  Extended part (default $3, editable), the price per board, and the same at JLCPCB's usual
+  quantities so you can see where prices drop. Board fabrication, assembly labour and delivery
+  are not estimated: **Open JLCPCB quote** opens JLCPCB's quote page and copies your board
+  options (layers, thickness, finish, impedance control, delivery) and the assembly counts to
+  the clipboard.
+
+### Basic replacements
+
+**Find Basic replacements** looks, for every resistor, ceramic capacitor, inductor and ferrite
+bead line with a loading fee or a stock problem, for a Basic (or Preferred) part that is in
+stock and is **the same or better on every point**:
+
+* same category, same value and same package (a ferrite bead also the same test frequency);
+* tolerance band inside the old one; operating temperature range covering the old one (a
+  ceramic capacitor without a listed range uses its dielectric's EIA range, e.g. X7R −55…125 °C);
+* resistors: power and voltage at least as high, temperature coefficient no worse, same type
+  (thick film may become thin or metal film);
+* ceramic capacitors: voltage at least as high, same or more stable dielectric (X5R → X7R is
+  allowed, X7R → X5R is not);
+* inductors and beads: current at least as high, DC resistance no higher, same shielding.
+
+A rating JLCPCB does not list for either part blocks the replacement. Tick the replacements you
+want and click **Replace**: a confirmation lists every part that will change with the
+specifications side by side. On confirmation the new parts are added to your library (with all
+the usual checks), then only the library link, parameters and footprint of the placed parts
+change – symbols, pins and wiring stay. This is only done when the old and new parts come from
+this plugin's library and are drawn from the same template with the same pins; every change is
+read back and undone if anything differs. The sheets are left unsaved, so you can review them
+and save, or close them without saving to undo. Run **Design → Update PCB** afterwards to apply
+the new footprints.
+
+### JLCPCB assembly files
+
+**Export JLCPCB files…** writes `<project>_BOM_JLCPCB.csv` (Comment, Designator, Footprint,
+LCSC, Quantity; long designator lists are split to stay within JLCPCB's 2048-byte line limit)
+and `<project>_CPL_JLCPCB.csv` (Designator, Val, Package, Mid X, Mid Y, Rotation, Layer, in mm
+from the board origin). Parts on footprints from this plugin's library keep EasyEDA's origin and
+orientation, which JLCPCB's placement uses, so they need no correction. Every part that does
+need checking in JLCPCB's placement preview is listed: parts on your own footprints (unless a
+rotation rule covers them) and **all** bottom-side parts.
+
+Rotation fixes for your own footprints go in `Documents\AltiumEEPlus\jlc-rotations.csv`, in the
+format of [kicad-jlcpcb-tools](https://github.com/Bouni/kicad-jlcpcb-tools):
+`Pattern,Rotation[,Offset X,Offset Y]` – a regular expression on the footprint name, degrees
+to add (counter-clockwise) and an optional offset in mm in the footprint's own axes. The longest
+match wins; rules apply to top-side parts only. A file with an invalid line is rejected with
+its line number.
 
 ## Symbol templates
 
@@ -107,6 +179,9 @@ checked before it is saved**, and a part that does not match exactly is not adde
 * **Symbol** – it must have exactly EasyEDA's pins, part by part. With a template, each template
   pin must connect to exactly the pads worked out above, through the pin map. A symbol with no
   pins, or whose pin numbers disagree with the numbers drawn next to them, is refused.
+* **Pins and pads** – every symbol pin must have a footprint pad with exactly the same number;
+  a pin that would connect to nothing on the PCB means the part is refused. (A pad with no pin,
+  usually a thermal pad, is allowed and noted in the report.)
 * **Footprint** – a footprint with a pad the plugin cannot draw exactly (custom polygon pads, a
   pad on a non-copper layer) is refused. Every new footprint is read back pad by pad (number and
   position) and removed again if anything is missing or misplaced. A footprint already in the
@@ -122,9 +197,12 @@ checked before it is saved**, and a part that does not match exactly is not adde
 | `LibraryFolder`, `SchLibName`, `PcbLibName` | Where the libraries are (default `Documents\AltiumEEPlus\EasyEDAPlus.SchLib` / `.PcbLib`). |
 | `UseSymbolTemplates` | `true` to use the templates, `false` to always keep EasyEDA's symbols. |
 | `PlacementMode` | `Cursor` (part follows the cursor) or `Click` (click once to drop it). |
+| `ExtendedPartFee`, `DefaultBoards` | Project check: loading fee per Extended part (USD) and the board quantity it starts with. |
 | `PlaceInSchematic`, `CloseDocumentsAfterAdding`, `WindowMaximized` | Remembered from the window. |
 
-Import problems are logged to `import-errors.log` in the library folder.
+Import problems are logged to `import-errors.log` in the library folder. Downloaded EasyEDA
+symbols and footprints are kept for a week in `cache\easyeda` there (delete the folder to
+force fresh downloads); stock and prices are never cached.
 
 ## Troubleshooting
 
@@ -138,9 +216,17 @@ Import problems are logged to `import-errors.log` in the library folder.
 
 ## Tests
 
-`Tests/` holds unit tests of the pin matching and an independent checker that reads a saved
-`.SchLib`/`.PcbLib` and compares every pin-to-pad connection with EasyEDA's data. See
-[Tests/README.md](Tests/README.md).
+`Tests/` holds unit tests of the pin matching, of the JLCPCB project check, replacement rules,
+assembly files, BOM import and library search (with live JLCPCB data), and an independent
+checker that reads a saved `.SchLib`/`.PcbLib` and compares every pin-to-pad connection with
+EasyEDA's data. See [Tests/README.md](Tests/README.md).
+
+## Credits
+
+The JLCPCB file formats, the 2048-byte BOM line limit, the pad-centre placement point, the
+low-stock rule and the rotation rule format follow
+[kicad-jlcpcb-tools](https://github.com/Bouni/kicad-jlcpcb-tools) (MIT licence), which has been
+used for many JLCPCB orders.
 
 ## Build
 

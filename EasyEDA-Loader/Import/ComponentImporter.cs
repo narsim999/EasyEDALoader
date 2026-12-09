@@ -26,6 +26,9 @@ namespace EasyEDA_Loader {
     public List<string> TemplateSkipped { get; } = new List<string>();
     public List<string> Notes { get; } = new List<string>();
     public string LastLibReference { get; set; }
+
+    /// <summary>The library part for each LCSC number added or found already in the library.</summary>
+    public Dictionary<string, string> LibReferences { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
   }
 
   /// <summary>
@@ -82,6 +85,7 @@ namespace EasyEDA_Loader {
           if (facts.LcscCode != null && byLcsc.TryGetValue(facts.LcscCode, out string existing)) {
             summary.AlreadyInLibrary.Add($"{facts.LcscCode} ({existing})");
             summary.LastLibReference = existing;
+            summary.LibReferences[facts.LcscCode] = existing;
             continue;
           }
 
@@ -103,6 +107,7 @@ namespace EasyEDA_Loader {
           schChanged = true;
           if (facts.LcscCode != null) {
             byLcsc[facts.LcscCode] = libRef;
+            summary.LibReferences[facts.LcscCode] = libRef;
           }
           summary.Added.Add($"{facts.LcscCode} → {libRef}");
           summary.LastLibReference = libRef;
@@ -260,6 +265,12 @@ namespace EasyEDA_Loader {
         }
       }
       if (assignment == null) {
+        var orphanPins = PinPadMatch.PinsWithoutPad(parts, selection.Root.Component.PackageDetail?.Footprint);
+        if (orphanPins.Count > 0) {
+          throw new InvalidOperationException(
+              $"EasyEDA symbol pin(s) {string.Join(", ", orphanPins)} have no footprint pad, so they would " +
+              "connect to nothing on the PCB. The part was not imported.");
+        }
         if (parts.Count > 1) {
           component.SetState_PartCountNoPart0(parts.Count);
         }
@@ -307,9 +318,11 @@ namespace EasyEDA_Loader {
         if (problem != null) {
           throw new InvalidOperationException($"The symbol did not come out as EasyEDA's ({problem}); not imported.");
         }
-        string padNote = TemplateVerifier.FootprintNote(parts, selection.Root.Component.PackageDetail?.Footprint);
-        if (padNote != null) {
-          summary.Notes.Add($"{facts.LcscCode}: {padNote}");
+        var footprintData = selection.Root.Component.PackageDetail?.Footprint;
+        var unconnectedPads = PinPadMatch.PadsWithoutPin(parts, footprintData);
+        if (unconnectedPads.Count > 0) {
+          summary.Notes.Add($"{facts.LcscCode}: footprint pad(s) {string.Join(", ", unconnectedPads)} are not " +
+                            "connected to any symbol pin, as in EasyEDA's symbol (often a thermal pad): check before use");
         }
       } else {
         string problem = footprintName == null ? "the part has no footprint"
@@ -448,10 +461,6 @@ namespace EasyEDA_Loader {
     // Re-applying templates
     // ---------------------------------------------------------------------------------------------
 
-    /// <summary>
-    /// Re-applies the current templates to every part that was created from one. Returns the
-    /// number of parts updated.
-    /// </summary>
     /// <summary>What "Apply Symbol Templates" did.</summary>
     public sealed class ReapplyResult {
       public int Updated { get; set; }

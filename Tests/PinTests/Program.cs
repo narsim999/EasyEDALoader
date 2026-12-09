@@ -91,3 +91,13 @@ var same = S("1=A 2=K"); ((EeSymbolPin)same.Shapes[0]).Designator.Text = "1";
 P("number and label agree", new ComponentInfo { Symbol = same });
 var nonum = S("1=A 2=K"); ((EeSymbolPin)nonum.Shapes[1]).Settings.SpicePinNumber = " ";
 P("SAFETY pin without number", new ComponentInfo { Symbol = nonum });
+// Pins that would connect to nothing (refused) and pads without a pin (allowed, noted).
+int padFailures = 0;
+void Expect(string label, bool ok) { if (!ok) { padFailures++; Console.WriteLine("FAIL " + label); } }
+Expect("all pins have pads", PinPadMatch.PinsWithoutPad(new List<SymbolData> { Sym("1=G 2=S 3=D") }, Fp("1,2,3")).Count == 0);
+Expect("pin 9 has no pad", PinPadMatch.PinsWithoutPad(new List<SymbolData> { Sym("1=S 9=EP") }, Fp("1,2")).SequenceEqual(new[] { "9" }));
+Expect("pad numbers match exactly", PinPadMatch.PinsWithoutPad(new List<SymbolData> { Sym("a1=X") }, Fp("A1")).SequenceEqual(new[] { "a1" }));
+Expect("thermal pad without pin", PinPadMatch.PadsWithoutPin(new List<SymbolData> { Sym("1=A 2=K") }, Fp("1,2,3")).SequenceEqual(new[] { "3" }));
+Expect("pins across sub-parts", PinPadMatch.PinsWithoutPad(new List<SymbolData> { Sym("1=A"), Sym("2=B") }, Fp("1,2")).Count == 0);
+Expect("no pads: nothing reported", PinPadMatch.PinsWithoutPad(new List<SymbolData> { Sym("1=A") }, new FootprintData()).Count == 0);
+Console.WriteLine($"pin/pad match checks: {(padFailures == 0 ? "all passed" : padFailures + " FAILED")}");

@@ -32,6 +32,7 @@ namespace EasyEDA_Loader {
     public string SubCategory { get; set; }   // e.g. "Multilayer Ceramic Capacitors MLCC - SMD/SMT"
     public string Description { get; set; }
     public string PartClass { get; set; }     // "Basic Part" / "Extended Part"
+    public string Datasheet { get; set; }     // LCSC datasheet URL, when known
     public Dictionary<string, string> Attributes { get; set; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
     public string Attr(params string[] names) {
@@ -515,7 +516,23 @@ namespace EasyEDA_Loader {
       Add("JLCPCB Part Class", f.PartClass ?? f.Attr("JLCPCB Part Class"));
       Add("Package", f.Package ?? f.Attr("Supplier Footprint"));
       Add("Part Type", n.Kind.ToString());
+      // Altium shows ComponentLink parameters as clickable links in the Properties panel.
+      string datasheet = SafeUrl(f.Datasheet);
+      if (datasheet != null) {
+        Add("Datasheet", datasheet);
+        Add("ComponentLink1Description", "Datasheet");
+        Add("ComponentLink1URL", datasheet);
+      }
       return list;
+    }
+
+    /// <summary>The URL if it is an https link, otherwise null.</summary>
+    public static string SafeUrl(string url) {
+      if (string.IsNullOrWhiteSpace(url)) {
+        return null;
+      }
+      return Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri) && uri.Scheme == "https"
+          ? uri.AbsoluteUri : null;
     }
   }
 }

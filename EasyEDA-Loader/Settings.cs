@@ -35,6 +35,12 @@ namespace EasyEDA_Loader {
     /// </summary>
     public string PlacementMode { get; set; } = "Cursor";
 
+    /// <summary>JLCPCB's feeder-loading fee per Extended part, in USD (Economic assembly).</summary>
+    public double ExtendedPartFee { get; set; } = 3.0;
+
+    /// <summary>Boards the project check prices by default.</summary>
+    public int DefaultBoards { get; set; } = 5;
+
     /// <summary>Whether the search window was maximized when last closed.</summary>
     public bool WindowMaximized { get; set; }
 
@@ -43,6 +49,10 @@ namespace EasyEDA_Loader {
 
     [JsonIgnore]
     public string PcbLibPath => Path.Combine(LibraryFolder, PcbLibName);
+
+    /// <summary>Rotation and offset fixes for the pick-and-place file (kicad-jlcpcb-tools format).</summary>
+    [JsonIgnore]
+    public string RotationRulesPath => Path.Combine(LibraryFolder, "jlc-rotations.csv");
 
     [JsonIgnore]
     public string LogPath => Path.Combine(LibraryFolder, "import-errors.log");

@@ -11,6 +11,19 @@ pin data and deliberately unsafe cases (lines starting `SAFETY` must end in `FAL
 
     dotnet run --project Tests/PinTests
 
+It also checks that a symbol pin without a footprint pad of exactly the same number is caught.
+
+## JlcTests
+
+Unit tests of the JLCPCB features that run without Altium: part replacements (`PassiveSwap`),
+the project check and price breaks (`ProjectCheck`), the BOM and pick-and-place files
+(`AssemblyFiles`), BOM import from CSV/TSV/XLSX (`BomFile`) and the My Library search
+(`LibraryCatalog`). `Data/jlc_passives.json` is a live JLCPCB parts-library response (resistors,
+MLCCs, ferrite beads and power inductors, Basic and Extended), trimmed to the fields the plugin
+reads. The run prints `N passed, 0 failed` and exits non-zero on any failure.
+
+    dotnet run --project Tests/JlcTests
+
 ## LibraryCheck
 
 An independent check of a finished library. It reads the saved `.SchLib` and `.PcbLib` files
