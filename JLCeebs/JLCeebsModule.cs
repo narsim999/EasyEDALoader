@@ -252,7 +252,12 @@ namespace JLCeebs {
         return;
       }
       if (AddedThisSession.Contains(libReference)) {
-        PlaceFromLibraryEditor(settings, libReference);
+        // Altium's place commands cannot see a part added in this session (tested: the integrated
+        // library command, SCH:PlaceComponentFromLibraryEditor and SCH:PlacePartFromLibraryEditor
+        // all do nothing). The SCH Library panel's Place button works, but a plugin cannot press it.
+        Log.Info($"{libReference} was added in this Altium session, which Altium's place commands cannot see yet: " +
+                 "asking for a location instead (or use Place in the SCH Library panel).");
+        PlaceByClick(settings, libReference);
         return;
       }
       string parameters = $"LibReference={libReference}|Library={settings.SchLibPath}|Orientation=0";
@@ -269,42 +274,6 @@ namespace JLCeebs {
           DXP.Utils.MessageRouterSendCommandToModule("IntegratedLibrary:PlaceLibraryComponent", ref p, view);
         } catch (Exception ex) {
           Log.Warn($"Placing {libReference} on the cursor failed ({ex.Message}); asking for a location instead.");
-          PlaceByClick(settings, libReference);
-        }
-      };
-      timer.Start();
-    }
-
-    /// <summary>
-    /// Places a part added in this Altium session, which the integrated-library place command cannot
-    /// see yet: the library editor shows the part and its own Place command (the SCH Library panel's
-    /// Place button) puts it on the cursor in the sheet. Asks for a location if that fails.
-    /// </summary>
-    private static void PlaceFromLibraryEditor(Settings settings, string libReference) {
-      var timer = new System.Windows.Forms.Timer { Interval = 250 };
-      timer.Tick += (s, e) => {
-        timer.Stop();
-        timer.Dispose();
-        var client = AltiumApi.GlobalVars.Client;
-        var sheetDocument = client.GetCurrentView()?.GetOwnerDocument();
-        try {
-          var libDocument = client.OpenDocument("SchLib", settings.SchLibPath);
-          var schLib = AltiumApi.GlobalVars.SCHServer.GetSchDocumentByPath(settings.SchLibPath) as ISch_Lib;
-          var component = schLib?.GetState_SchComponentByLibRef(libReference);
-          if (libDocument == null || component == null) {
-            throw new InvalidOperationException($"{libReference} is not open in {settings.SchLibName}");
-          }
-          schLib.SetState_Current_SchComponent(component);
-          client.ShowDocument(libDocument);
-          string p = "";
-          Log.Info($"Placing {libReference} (added in this Altium session) from the library editor into " +
-                   $"'{sheetDocument?.GetFileName() ?? "(no sheet)"}'.");
-          DXP.Utils.MessageRouterSendCommandToModule("SCH:PlaceComponentFromLibraryEditor", ref p, client.GetCurrentView());
-        } catch (Exception ex) {
-          Log.Warn($"Placing {libReference} from the library editor failed ({ex.Message}); asking for a location instead.");
-          if (sheetDocument != null) {
-            client.ShowDocument(sheetDocument);
-          }
           PlaceByClick(settings, libReference);
         }
       };

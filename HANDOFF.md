@@ -1,4 +1,4 @@
-# JLCeebs handoff (10 Dec 2026, late-night update)
+# JLCeebs handoff (11 Dec 2026, overnight update)
 
 Branch `jlc-workflow` (not merged to `main`). Plugin source is in `JLCeebs/`, installer in
 `Installer/`, tests in `Tests/`. User rule: anything that cannot be guaranteed correct must not
@@ -17,7 +17,40 @@ be in the program; a wrong symbol/footprint link can short a whole PCB.
   -p:AnalysisMode=All`). Done: fixed tie-break in `PassiveSwap.Best` (LCSC code), invariant
   integer parse in `BomFile`. Parsing/formatting of values already uses InvariantCulture.
 
-## Late-night session, 10 Dec (code NOT committed yet; DLL copied straight into Extensions\JLCeebs)
+## Overnight session, 10-11 Dec (all committed and pushed; DLL in Extensions\JLCeebs)
+- Check window laid out as tables: totals row (Parts | Extended loading fees | Total | Per board),
+  price breaks as a Boards / Per board / Total grid with the chosen quantity highlighted, and a
+  "JLCPCB board quote" section. Live-checked in Altium.
+- Placing a part added in the same Altium session: the integrated-library place command,
+  `SCH:PlaceComponentFromLibraryEditor` and `SCH:PlacePartFromLibraryEditor` (sent from the
+  library editor with the part current) all do NOTHING for such parts. The SCH Library panel's
+  Place button works and its part is registered at once (Annotate Quietly numbered it Q9; the check
+  window and the ECO saw it), but a plugin cannot press it. So the plugin asks for a click location
+  (unchanged; such a part is only compiled after the sheet is saved, closed and reopened, and the
+  coverage check blocks the export until then). Tell users: for a part added in this session,
+  the SCH Library panel's Place button is the better way.
+- Same-session limit also hits Update PCB: the ECO said "Footprint Not Found" for the PDFN
+  footprint added minutes earlier although it was saved in EasyEDAPlus.PcbLib. Safe (nothing
+  wrong is placed); restart Altium and run Update PCB again.
+- Polygon pads (`"PolygonPads": true`, C49353146 100N03DF PDFN3x3): the first import was REFUSED
+  by the read-back ("12 copper/mask/paste areas, 6 expected") because the group iterator returns
+  each region twice and regions have no handle/unique id. Fix: regions are told apart by layer and
+  exact corner coordinates (identical copies could not change the board anyway). Second import
+  passed; saved PcbLib has exactly 6 regions (2 each on Top Layer, Top Solder, Top Paste),
+  verify.py OK (1,2,3=S; 4=G; 5,6=D).
+  LIVE RESULT ON THE PCB (copy, after restart + Update PCB): the copper regions do NOT take the pad
+  net. Altium reports "Short-Circuit Constraint Between PolyRegion on TopLayer And Pad on TopLayer"
+  and clearance errors on every polygon pad. The copper itself is right, but every such part adds
+  false short-circuit errors that could hide a real one. Keep `PolygonPads` false (it was put back
+  to false). Proper fix would need Altium's custom pad shapes, not loose regions.
+- JLCPCB instant quote (no sign-in): Gerber upload works. JLCPCB refuses file names containing
+  eval, copy, convert or confirm, so the export now names files with `AssemblyFiles.UploadSafeStem`
+  (unit tested). The BOM/CPL upload is behind JLCPCB's sign-in (NEXT after PCB Assembly opens the
+  login page), so it was not tested.
+- verify.py: pass `ee_part1.json` BEFORE `ee_compact.json` (the later file wins, and only the
+  compact one carries the polarity mark); in the wrong order C7171 shows a false FAIL.
+
+## Late-night session, 10 Dec (committed in 6c0e6a7)
 Live tests on 9f82d06 (installed 21:46):
 - PASS install bug: two adds (C17414, C25804), no "Installed" line; Escape after each.
 - PASS My Library: list (16), photos (JLC's 96 px ruler shots), category/search filters, Get live
@@ -86,15 +119,15 @@ OTHER FIXES / FINDINGS
   its licence; do not answer licence dialogs. The user must stay off the mouse during clicks.
 
 ## Still to do, in priority order
-1. Live Altium tests not yet run (user: testing comes before everything else):
-   - run the installer above with Altium closed; confirm click placement of a NEW part is compiled
-     at once (annotate sees it); if not, keep the coverage block and document it;
-   - My Library tab: list, filters, Place; photos; tick-list filters; filters remembered;
-   - Check Project with JLCPCB; Find Basic replacements + Replace on a COPY of a project,
-     then Update PCB; Export JLCPCB BOM/CPL and upload to JLCPCB's preview;
-   - polygon pads: set `"PolygonPads": true`, add C49353146, check copper/mask/paste regions
-     and that the copper region takes the pad's net after Update PCB (unproven);
-   - run `Tests/LibraryCheck/verify.py` on the saved libraries after imports.
+1. Remaining tests / open items:
+   - Same-session placement: no plugin command found that places a part added in this session and
+     registers it. Ideas not tried: `IntegratedLibrary` refresh commands, or saving and reloading
+     the library via the library manager before placing.
+   - JLCPCB BOM/CPL upload needs a JLCPCB sign-in (user's own); Gerber upload works without one.
+   - Polygon pads: regions do not take the pad net (see above). Leave off; redesign with custom pad
+     shapes if wanted.
+   - The copy's PCB is not a real layout (parts piled off the board), so its JLCPCB quote
+     (230 x 468 mm) is meaningless; quote a finished board.
 2. User requests, in this order, none started:
    a. Preview: when a part uses the user's template, draw that template (read from the SchLib)
       instead of EasyEDA's box. Design: read the `_TEMPLATE_` component's primitives through the
