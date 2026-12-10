@@ -96,8 +96,9 @@ namespace JLCeebs {
     private readonly TextBlock _status = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0) };
     private readonly TextBlock _notes = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.8, Margin = new Thickness(12, 0, 12, 6) };
     private readonly GridControl _grid = new GridControl();
-    private readonly TextBlock _totals = new TextBlock { FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(12, 0, 12, 4) };
-    private readonly TextBlock _breaks = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.85, Margin = new Thickness(12, 0, 12, 8) };
+    private readonly Grid _totals = new Grid { Margin = new Thickness(12, 0, 12, 6) };
+    private readonly Grid _breaks = new Grid();
+    private readonly TextBlock _costNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(12, 0, 12, 6) };
     private readonly ComboBoxEdit _layers = Combo(Layers, 55, 1);
     private readonly ComboBoxEdit _thickness = Combo(Thicknesses, 75, 4);
     private readonly ComboBoxEdit _finish = Combo(Finishes, 130, 1);
@@ -121,8 +122,8 @@ namespace JLCeebs {
       _settings = settings;
       _lines = BomLine.Group(project.Parts);
       Title = $"{PluginInfo.DisplayName} — Check {project.Name} with JLCPCB";
-      Width = 1180;
-      Height = 740;
+      Width = 1300;
+      Height = 800;
       MinWidth = 900;
       MinHeight = 520;
       WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -164,32 +165,38 @@ namespace JLCeebs {
       Add(root, _notes, 1);
       _grid.Margin = new Thickness(12, 0, 12, 8);
       Add(root, _grid, 2);
-      Add(root, _totals, 3);
-      Add(root, _breaks, 4);
+      var costs = new StackPanel();
+      costs.Children.Add(_totals);
+      costs.Children.Add(_costNote);
+      costs.Children.Add(Section("Parts and loading fees by number of boards", new ScrollViewer {
+        Content = _breaks,
+        HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+        VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+      }));
+      Add(root, costs, 3);
 
-      var quote = new WrapPanel { Margin = new Thickness(12, 0, 12, 8) };
-      quote.Children.Add(Label("Board:"));
-      quote.Children.Add(Label("Layers"));
-      quote.Children.Add(_layers);
-      quote.Children.Add(new Border { Width = 12 });
-      quote.Children.Add(Label("Thickness"));
-      quote.Children.Add(_thickness);
-      quote.Children.Add(new Border { Width = 12 });
-      quote.Children.Add(Label("Finish"));
-      quote.Children.Add(_finish);
-      quote.Children.Add(new Border { Width = 12 });
-      quote.Children.Add(_impedance);
-      quote.Children.Add(Label("Delivery"));
-      quote.Children.Add(_delivery);
-      quote.Children.Add(new Border { Width = 12 });
-      quote.Children.Add(_quote);
+      var options = new WrapPanel();
+      foreach (var (label, control) in new (string, FrameworkElement)[] {
+                 ("Layers", _layers), ("Thickness", _thickness), ("Finish", _finish), ("Delivery", _delivery) }) {
+        var pair = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 18, 4) };
+        pair.Children.Add(Label(label));
+        pair.Children.Add(control);
+        options.Children.Add(pair);
+      }
+      _impedance.Margin = new Thickness(0, 0, 18, 4);
+      _impedance.VerticalAlignment = VerticalAlignment.Center;
+      options.Children.Add(_impedance);
+      _quote.Margin = new Thickness(0, 0, 0, 4);
+      options.Children.Add(_quote);
+      var quote = new StackPanel();
+      quote.Children.Add(options);
       quote.Children.Add(new TextBlock {
-        Text = "JLCPCB prices the board, assembly and delivery on its quote page; these choices are copied for it.",
+        Text = "JLCPCB prices the board, assembly labour and delivery on its quote page. These choices and a summary " +
+               "of the parts are copied to the clipboard for it.",
         Opacity = 0.6,
-        VerticalAlignment = VerticalAlignment.Center,
-        Margin = new Thickness(10, 0, 0, 0),
+        TextWrapping = TextWrapping.Wrap,
       });
-      Add(root, quote, 5);
+      Add(root, Section("JLCPCB board quote", quote), 4);
 
       var buttons = new DockPanel { Margin = new Thickness(12, 0, 12, 12), LastChildFill = false };
       foreach (var button in new[] { _find, _replace, _export }) {
@@ -201,6 +208,121 @@ namespace JLCeebs {
       buttons.Children.Add(_close);
       Add(root, buttons, 6);
       return root;
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Cost tables
+    // ---------------------------------------------------------------------------------------------
+
+    private static readonly System.Windows.Media.Brush Rule = Frozen(System.Windows.Media.Color.FromArgb(0x55, 0x80, 0x80, 0x80));
+    private static readonly System.Windows.Media.Brush HeaderFill = Frozen(System.Windows.Media.Color.FromArgb(0x30, 0x80, 0x80, 0x80));
+    private static readonly System.Windows.Media.Brush Muted = Frozen(System.Windows.Media.Color.FromRgb(0xA8, 0xA8, 0xA8));
+    private static readonly System.Windows.Media.Brush Highlight = Frozen(System.Windows.Media.Color.FromArgb(0x55, 0x3A, 0x8E, 0xE6));
+
+    private static System.Windows.Media.Brush Frozen(System.Windows.Media.Color color) {
+      var brush = new System.Windows.Media.SolidColorBrush(color);
+      brush.Freeze();
+      return brush;
+    }
+
+    /// <summary>A titled, outlined block.</summary>
+    private static UIElement Section(string title, UIElement content) {
+      var panel = new StackPanel();
+      panel.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 6) });
+      panel.Children.Add(content);
+      return new Border {
+        BorderBrush = Rule,
+        BorderThickness = new Thickness(1),
+        CornerRadius = new CornerRadius(3),
+        Padding = new Thickness(10, 8, 10, 8),
+        Margin = new Thickness(12, 0, 12, 8),
+        Child = panel,
+      };
+    }
+
+    private static Border Cell(string text, bool header = false, bool right = true, bool strong = false,
+                               System.Windows.Media.Brush fill = null) =>
+        new Border {
+          BorderBrush = Rule,
+          BorderThickness = new Thickness(0, 0, 1, 1),
+          Background = fill ?? (header ? HeaderFill : null),
+          Padding = new Thickness(6, 3, 6, 3),
+          Child = new TextBlock {
+            Text = text,
+            TextAlignment = right ? TextAlignment.Right : TextAlignment.Left,
+            FontWeight = header || strong ? FontWeights.SemiBold : FontWeights.Normal,
+          },
+        };
+
+    private static void Place(Grid grid, UIElement element, int row, int column) {
+      Grid.SetRow(element, row);
+      Grid.SetColumn(element, column);
+      grid.Children.Add(element);
+    }
+
+    private static string Money(double value) => "$" + value.ToString("N2", CultureInfo.InvariantCulture);
+
+    /// <summary>The cost of this order: one row of labelled figures.</summary>
+    private void ShowTotals() {
+      _totals.Children.Clear();
+      _totals.ColumnDefinitions.Clear();
+      _totals.RowDefinitions.Clear();
+      _totals.RowDefinitions.Add(new RowDefinition());
+      _totals.RowDefinitions.Add(new RowDefinition());
+      var figures = new[] {
+        ("Parts", Money(_result.PartsCost)),
+        ("Extended loading fees", $"{_result.LoadingFeeParts} × {Money(Fee)} = {Money(_result.LoadingFees)}"),
+        ($"Total for {Boards} board(s)", Money(_result.Total)),
+        ("Per board", Money(_result.PerBoard)),
+      };
+      for (int i = 0; i < figures.Length; ++i) {
+        _totals.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        bool last = i >= 2;
+        Place(_totals, Cell(figures[i].Item1, header: true, right: false), 0, i);
+        Place(_totals, Cell(figures[i].Item2, right: false, strong: last), 1, i);
+      }
+      var outline = new Border { BorderBrush = Rule, BorderThickness = new Thickness(1, 1, 0, 0) };
+      Grid.SetRowSpan(outline, 2);
+      Grid.SetColumnSpan(outline, figures.Length);
+      _totals.Children.Add(outline);
+
+      _costNote.Inlines.Clear();
+      if (_result.Incomplete) {
+        int unpriced = _result.Lines.Count(l => l.Cost == null);
+        _costNote.Inlines.Add(new System.Windows.Documents.Run(
+            $"Incomplete: {unpriced} line(s) have no price (see Status), so the real cost is higher. ") {
+          Foreground = System.Windows.Media.Brushes.Orange,
+          FontWeight = FontWeights.SemiBold,
+        });
+      }
+      _costNote.Inlines.Add(new System.Windows.Documents.Run(
+          "Parts and loading fees only: the board, assembly labour and delivery are priced by JLCPCB.") { Foreground = Muted });
+    }
+
+    /// <summary>The price breaks as a table: one column per board quantity, the chosen one highlighted.</summary>
+    private void ShowBreaks(List<PricePoint> points) {
+      _breaks.Children.Clear();
+      _breaks.ColumnDefinitions.Clear();
+      _breaks.RowDefinitions.Clear();
+      for (int r = 0; r < 3; ++r) {
+        _breaks.RowDefinitions.Add(new RowDefinition());
+      }
+      _breaks.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+      Place(_breaks, Cell("Boards", header: true, right: false), 0, 0);
+      Place(_breaks, Cell("Per board", header: true, right: false), 1, 0);
+      Place(_breaks, Cell("Total", header: true, right: false), 2, 0);
+      for (int i = 0; i < points.Count; ++i) {
+        var p = points[i];
+        bool chosen = p.Boards == Boards;
+        _breaks.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Place(_breaks, Cell(p.Boards.ToString(CultureInfo.InvariantCulture), header: true, fill: chosen ? Highlight : null), 0, i + 1);
+        Place(_breaks, Cell(Money(p.PerBoard), strong: chosen, fill: chosen ? Highlight : null), 1, i + 1);
+        Place(_breaks, Cell(Money(p.Total), strong: chosen, fill: chosen ? Highlight : null), 2, i + 1);
+      }
+      var outline = new Border { BorderBrush = Rule, BorderThickness = new Thickness(1, 1, 0, 0) };
+      Grid.SetRowSpan(outline, 3);
+      Grid.SetColumnSpan(outline, points.Count + 1);
+      _breaks.Children.Add(outline);
     }
 
     private void ShowNotes() {
@@ -352,13 +474,8 @@ namespace JLCeebs {
       }
 
       int problems = _result.Lines.Count(l => l.Status != LineStatus.Ok);
-      string total = $"Parts ${_result.PartsCost:0.00} + {_result.LoadingFeeParts} Extended part(s) × ${Fee:0.00} = " +
-                     $"${_result.Total:0.00} for {Boards} board(s), ${_result.PerBoard:0.00} per board.";
-      _totals.Text = total + (_result.Incomplete ? " Incomplete: some lines have no price (see Status)." : "") +
-                     " Board, assembly labour and delivery are quoted by JLCPCB.";
-      var points = ProjectCheck.PriceBreaks(_lines, _parts, ProjectCheck.StandardQuantities.Append(Boards), Fee);
-      _breaks.Text = "Parts and fees by board quantity: " + string.Join("  ·  ",
-          points.Select(p => $"{p.Boards}: ${p.PerBoard:0.00}/board"));
+      ShowTotals();
+      ShowBreaks(ProjectCheck.PriceBreaks(_lines, _parts, ProjectCheck.StandardQuantities.Append(Boards), Fee));
       _status.Text = $"{_result.Lines.Count} lines, {problems} need attention · live {_fetchedAt:HH:mm}";
       UpdateButtons();
     }
@@ -514,8 +631,9 @@ namespace JLCeebs {
       var notOnPcb = designators.Except(placements.Select(p => p.Designator), StringComparer.OrdinalIgnoreCase)
                                 .OrderBy(d => d, NaturalComparer.Instance).ToList();
       var rows = AssemblyFiles.Placements(placements, rules);
-      string bomPath = Path.Combine(dialog.SelectedPath, $"{_project.Name}_BOM_JLCPCB.csv");
-      string cplPath = Path.Combine(dialog.SelectedPath, $"{_project.Name}_CPL_JLCPCB.csv");
+      string stem = AssemblyFiles.UploadSafeStem(_project.Name);
+      string bomPath = Path.Combine(dialog.SelectedPath, $"{stem}_BOM_JLCPCB.csv");
+      string cplPath = Path.Combine(dialog.SelectedPath, $"{stem}_CPL_JLCPCB.csv");
       try {
         Csv.Write(bomPath, AssemblyFiles.Bom(lines));
         Csv.Write(cplPath, AssemblyFiles.Cpl(rows));

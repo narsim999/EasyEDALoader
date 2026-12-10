@@ -531,5 +531,10 @@ Check("foreign edited on sheet refused",
 Check("foreign new part pins refused", ForeignPartRule.Problem("_TEMPLATE_FB", "1=1;2=2", twoPins, twoPins, new[] { "1:1:1" }, 1) != null);
 Check("foreign null pins refused", ForeignPartRule.Problem("_TEMPLATE_RES", "1=1;2=2", null, twoPins, twoPins, 1) != null);
 
+Check("upload stem drops copy", AssemblyFiles.UploadSafeStem("BMS_JLCeebsCopy") == "BMS_JLCeebs", AssemblyFiles.UploadSafeStem("BMS_JLCeebsCopy"));
+Check("upload stem specials", AssemblyFiles.UploadSafeStem("My Board (v2)") == "My_Board_v2", AssemblyFiles.UploadSafeStem("My Board (v2)"));
+Check("upload stem empty", AssemblyFiles.UploadSafeStem("Copy") == "Project");
+Check("upload stem plain", AssemblyFiles.UploadSafeStem("BMS") == "BMS");
+
 Console.WriteLine($"{passes} passed, {failures} failed");
 return failures == 0 ? 0 : 1;

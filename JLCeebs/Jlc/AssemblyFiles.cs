@@ -49,6 +49,17 @@ namespace JLCeebs {
   /// logic, unit tested.
   /// </summary>
   public static class AssemblyFiles {
+    /// <summary>
+    /// A file name stem JLCPCB's uploader accepts: it refuses names containing the words
+    /// eval, copy, convert or confirm, and special characters.
+    /// </summary>
+    public static string UploadSafeStem(string name) {
+      string stem = Regex.Replace(name ?? "", "eval|copy|convert|confirm", "", RegexOptions.IgnoreCase);
+      stem = Regex.Replace(stem, "[^A-Za-z0-9_-]+", "_");
+      stem = Regex.Replace(stem, "_{2,}", "_").Trim('_', '-');
+      return stem.Length == 0 ? "Project" : stem;
+    }
+
     /// <summary>The rules file written the first time, explaining the format.</summary>
     public const string RulesTemplate =
         "# Rotation and position fixes for the JLCPCB pick-and-place file.\r\n" +

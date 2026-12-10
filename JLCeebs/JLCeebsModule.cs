@@ -252,9 +252,7 @@ namespace JLCeebs {
         return;
       }
       if (AddedThisSession.Contains(libReference)) {
-        Log.Info($"{libReference} was added to the library in this Altium session, which Altium's place command " +
-                 "cannot see yet: asking for a location instead.");
-        PlaceByClick(settings, libReference);
+        PlaceFromLibraryEditor(settings, libReference);
         return;
       }
       string parameters = $"LibReference={libReference}|Library={settings.SchLibPath}|Orientation=0";
@@ -277,6 +275,42 @@ namespace JLCeebs {
       timer.Start();
     }
 
+    /// <summary>
+    /// Places a part added in this Altium session, which the integrated-library place command cannot
+    /// see yet: the library editor shows the part and its own Place command (the SCH Library panel's
+    /// Place button) puts it on the cursor in the sheet. Asks for a location if that fails.
+    /// </summary>
+    private static void PlaceFromLibraryEditor(Settings settings, string libReference) {
+      var timer = new System.Windows.Forms.Timer { Interval = 250 };
+      timer.Tick += (s, e) => {
+        timer.Stop();
+        timer.Dispose();
+        var client = AltiumApi.GlobalVars.Client;
+        var sheetDocument = client.GetCurrentView()?.GetOwnerDocument();
+        try {
+          var libDocument = client.OpenDocument("SchLib", settings.SchLibPath);
+          var schLib = AltiumApi.GlobalVars.SCHServer.GetSchDocumentByPath(settings.SchLibPath) as ISch_Lib;
+          var component = schLib?.GetState_SchComponentByLibRef(libReference);
+          if (libDocument == null || component == null) {
+            throw new InvalidOperationException($"{libReference} is not open in {settings.SchLibName}");
+          }
+          schLib.SetState_Current_SchComponent(component);
+          client.ShowDocument(libDocument);
+          string p = "";
+          Log.Info($"Placing {libReference} (added in this Altium session) from the library editor into " +
+                   $"'{sheetDocument?.GetFileName() ?? "(no sheet)"}'.");
+          DXP.Utils.MessageRouterSendCommandToModule("SCH:PlaceComponentFromLibraryEditor", ref p, client.GetCurrentView());
+        } catch (Exception ex) {
+          Log.Warn($"Placing {libReference} from the library editor failed ({ex.Message}); asking for a location instead.");
+          if (sheetDocument != null) {
+            client.ShowDocument(sheetDocument);
+          }
+          PlaceByClick(settings, libReference);
+        }
+      };
+      timer.Start();
+    }
+
     private static void PlaceByClick(Settings settings, string libReference) {
       var sheet = AltiumApi.GlobalVars.SCHServer.GetCurrentSchDocument();
       var component = AltiumApi.GlobalVars.SCHServer.LoadComponentFromLibrary(libReference, settings.SchLibPath);
@@ -292,11 +326,17 @@ namespace JLCeebs {
       component.SetState_LibraryPath(settings.SchLibPath);
       component.MoveToXY(location.X, location.Y);
       component.SetState_Orientation(TRotationBy90.eRotate0);
-      sheet.RegisterSchObjectInContainer(component);
-      // Without this message the part is drawn but Altium's compiler, annotation and undo do not
-      // know it until the sheet is saved and opened again.
-      AltiumApi.GlobalVars.SCHServer.GetState_RobotManager()?.SendMessage(
-          sheet, null, (ushort)SCHConstant.SCHMPrimitiveRegistration, component);
+      // Pre/PostProcess and the registration message tell Altium's compiler, annotation and undo
+      // about the new part; without them it is only drawn until the sheet is opened again.
+      var processControl = AltiumApi.GlobalVars.Client.GetProcessControl();
+      processControl?.PreProcess(sheet, "");
+      try {
+        sheet.RegisterSchObjectInContainer(component);
+        AltiumApi.GlobalVars.SCHServer.GetState_RobotManager()?.SendMessage(
+            sheet, null, (ushort)SCHConstant.SCHMPrimitiveRegistration, component);
+      } finally {
+        processControl?.PostProcess(sheet, "");
+      }
       Log.Info($"Placed {libReference} by a click in '{sheet.GetState_DocumentName()}'.");
       sheet.GraphicallyInvalidate();
     }

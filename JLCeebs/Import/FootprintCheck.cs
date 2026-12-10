@@ -105,6 +105,7 @@ namespace JLCeebs {
       var layers = PolygonLayers(false).Concat(PolygonLayers(true)).ToDictionary(l => new V7_Layer(l).ID, l => l.ToString());
       var list = new List<Region>();
       var seen = new HashSet<string>(StringComparer.Ordinal);
+      int visits = 0, byShape = 0;
       int x0 = footprint.GetState_XLocation(), y0 = footprint.GetState_YLocation();
       var iterator = footprint.GroupIterator_Create();
       try {
@@ -113,28 +114,40 @@ namespace JLCeebs {
           if (obj.GetState_ObjectID() != TObjectId.eRegionObject || obj is not IPCB_Region region) {
             continue;
           }
-          string handle = obj.GetState_Handle();
-          if (string.IsNullOrEmpty(handle)) {
-            handle = obj.GetState_UniqueId();
-          }
-          if (!string.IsNullOrEmpty(handle) && !seen.Add(handle)) {
-            continue;
-          }
           uint layer = region.GetState_V7Layer()?.ID ?? 0;
           if (!layers.TryGetValue(layer, out string name)) {
             continue;
           }
+          ++visits;
           var contour = region.GetMainContour();
           var outline = new List<Pt>();
+          var shape = new System.Text.StringBuilder().Append(layer);
           for (int i = 0; i < (contour?.GetState_Count() ?? 0); ++i) {
-            outline.Add(new Pt(AltiumApi.CoordToMm(contour.GetState_PointX(i) - x0),
-                               AltiumApi.CoordToMm(contour.GetState_PointY(i) - y0)));
+            int px = contour.GetState_PointX(i), py = contour.GetState_PointY(i);
+            shape.Append(';').Append(px).Append(',').Append(py);
+            outline.Add(new Pt(AltiumApi.CoordToMm(px - x0), AltiumApi.CoordToMm(py - y0)));
+          }
+          // The iterator returns each region twice (it is registered with the library and with the
+          // footprint), like the pads. Regions have no handle or unique id here, so a region with
+          // exactly the same layer and corners is the same area: a second copy would not change
+          // the copper, mask or paste anyway.
+          string handle = obj.GetState_Handle();
+          if (string.IsNullOrEmpty(handle)) {
+            handle = obj.GetState_UniqueId();
+          }
+          if (string.IsNullOrEmpty(handle)) {
+            handle = "shape:" + shape;
+            ++byShape;
+          }
+          if (!seen.Add(handle)) {
+            continue;
           }
           list.Add(new Region { Layer = layer, LayerName = name, Outline = outline });
         }
       } finally {
         footprint.GroupIterator_Destroy(ref iterator);
       }
+      Log.Info($"Footprint {footprint.GetState_Pattern()}: {list.Count} copper/mask/paste areas ({visits} visits, {byShape} told apart by shape)");
       return list;
     }
 

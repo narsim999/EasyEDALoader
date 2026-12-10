@@ -81,6 +81,12 @@ namespace JLCeebs {
           }
           var newPart = schLib.GetState_SchComponentByLibRef(newRef);
           var snapshots = targets.Select(t => Snapshot.Take(t.Component)).ToList();
+          // Pre/PostProcess tell Altium the sheets changed, so its compiled data can follow.
+          var processControl = AltiumApi.GlobalVars.Client.GetProcessControl();
+          var touched = targets.Select(t => t.Sheet).Distinct(StringComparer.OrdinalIgnoreCase)
+                               .Select(path => sheets.First(s => string.Equals(s.Path, path, StringComparison.OrdinalIgnoreCase)).Sheet)
+                               .ToList();
+          touched.ForEach(sheet => processControl?.PreProcess(sheet, ""));
           try {
             foreach (var (component, _) in targets) {
               Change(component, sources[component], newPart, newRef, settings);
@@ -89,6 +95,8 @@ namespace JLCeebs {
                              .FirstOrDefault(p => p != null);
           } catch (Exception ex) {
             problem = ex.Message;
+          } finally {
+            touched.ForEach(sheet => processControl?.PostProcess(sheet, ""));
           }
           if (problem != null) {
             snapshots.ForEach(s => s.Restore());
