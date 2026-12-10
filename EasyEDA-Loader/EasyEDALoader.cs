@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -6,6 +7,7 @@ using System.Text;
 using System.Windows.Forms;
 using System.Windows.Interop;
 using DXP;
+using EDP;
 using SCH;
 
 namespace EasyEDA_Loader {
@@ -57,6 +59,7 @@ namespace EasyEDA_Loader {
           client.ShowDocument(startDocument);
         }
         if (IsSheet(AltiumApi.GlobalVars.SCHServer.GetCurrentSchDocument())) {
+          EnsureInstalled(settings);
           PlaceComponent(settings, window.PlaceLibReference);
         } else {
           ShowMessage($"Open a schematic sheet to place {window.PlaceLibReference}.", MessageBoxIcon.Information);
@@ -103,12 +106,41 @@ namespace EasyEDA_Loader {
         current = server.GetSchDocumentByPath(startPath) as ISch_Document;
       }
       if (IsSheet(current)) {
+        // Altium's place command only finds parts in libraries the sheet's project can see.
+        EnsureInstalled(settings);
         PlaceComponent(settings, libReference);
         return;
       }
       ShowMessage($"{libReference} was added to {settings.SchLibName} but not placed: the loader was not started " +
                   "from a schematic sheet. Open the sheet and use the My Library tab (or the Components panel) " +
                   "to place it.", MessageBoxIcon.Information);
+    }
+
+    /// <summary>
+    /// Adds the plugin's libraries to Altium's installed libraries (once), so their parts can be
+    /// placed in any project, found in the Components panel, and used by Update PCB. A sheet in a
+    /// project only sees that project's libraries and the installed ones.
+    /// </summary>
+    private static void EnsureInstalled(Settings settings) {
+      try {
+        var workspace = AltiumApi.GlobalVars.Workspace;
+        var installed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < (workspace?.DM_InstalledLibraryCount() ?? 0); ++i) {
+          string path = workspace.DM_InstalledLibraries(i)?.DM_FullPath();
+          if (!string.IsNullOrEmpty(path)) {
+            installed.Add(System.IO.Path.GetFullPath(path));
+          }
+        }
+        var manager = EDP.Utils.LoadIntegratedLibraryManager();
+        foreach (string path in new[] { settings.SchLibPath, settings.PcbLibPath }) {
+          if (System.IO.File.Exists(path) && !installed.Contains(System.IO.Path.GetFullPath(path))) {
+            manager?.InstallLibrary(path);
+            Log.Info($"Installed {path} in Altium's libraries.");
+          }
+        }
+      } catch (Exception ex) {
+        Log.Warn($"Could not install the plugin's libraries in Altium ({ex.Message}).");
+      }
     }
 
     private static bool IsSheet(ISch_Document document) =>

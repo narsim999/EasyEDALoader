@@ -52,6 +52,12 @@ LCSC number in its LCSC column (headed `LCSC`, `LCSC Part #`, `JLCPCB Part #` or
 `Supplier Part`). Only that column is read, because capacitor designators such as `C12` look
 exactly like LCSC numbers.
 
+To place a part, the plugin adds `EasyEDAPlus.SchLib` and `EasyEDAPlus.PcbLib` to Altium's
+installed libraries the first time: a sheet inside a project can only place parts from the
+project's own libraries and the installed ones. If placement is not possible (the loader was not
+started from a schematic sheet), the plugin says so; each step is written to
+`import-errors.log`.
+
 Keys: **Enter** searches, **Space** ticks the selected part, **Ctrl+Enter** adds the ticked parts
 (or places the selected part on the My Library tab).
 
