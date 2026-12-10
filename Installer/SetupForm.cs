@@ -106,7 +106,7 @@ namespace JLCeebsSetup {
         MaximumSize = new Size(520, 0),
         Margin = new Padding(0, 0, 0, 8),
         Text = "Adds the \"JLCeebs\" command to Altium Designer. It installs next to the original " +
-               "EasyEDA Loader and keeps its own library (Documents\\AltiumEEPlus), so both can be used.\n\n" +
+               "EasyEDA Loader and keeps its own library (Documents\\JLCeebs), so both can be used.\n\n" +
                "Install into:",
       });
       body.Controls.Add(_installs);
@@ -175,7 +175,7 @@ namespace JLCeebsSetup {
         return;
       }
       if (!install && MessageBox.Show(this, "Remove JLCeebs from the selected Altium installation(s)?\n\n" +
-                                            "Your libraries in Documents\\AltiumEEPlus are kept.",
+                                            "Your libraries in Documents\\JLCeebs are kept.",
                                       Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) {
         return;
       }

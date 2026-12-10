@@ -34,7 +34,7 @@ directly (not through Altium or the plugin), works out which pad each pin really
 for each part.
 
     pip install olefile
-    python3 Tests/LibraryCheck/verify.py EasyEDAPlus.SchLib EasyEDAPlus.PcbLib \
+    python3 Tests/LibraryCheck/verify.py JLCeebs.SchLib JLCeebs.PcbLib \
         Tests/LibraryCheck/ee_part1.json Tests/LibraryCheck/ee_compact.json
 
 `ee_*.json` hold EasyEDA's pin numbers, pin names and footprint pads for the test parts.

@@ -18,10 +18,27 @@ namespace JLCeebs {
   /// </summary>
   public static class SymbolTemplates {
     /// <summary>Hidden parameter recording which template a part uses.</summary>
-    public const string TemplateParameter = "EEL+ Template";
+    public const string TemplateParameter = "JLCeebs Template";
 
     /// <summary>Hidden parameter recording the template pin to pad mapping, e.g. "G=4;S=1,2,3;D=5,6,7,8".</summary>
-    public const string PinMapParameter = "EEL+ Pin Map";
+    public const string PinMapParameter = "JLCeebs Pin Map";
+
+    /// <summary>Earlier names of the two parameters, still read on parts placed before the rename.</summary>
+    public const string LegacyTemplateParameter = "EEL+ Template";
+    public const string LegacyPinMapParameter = "EEL+ Pin Map";
+
+    /// <summary>The template a part was drawn with (current parameter name, else the earlier one).</summary>
+    public static string TemplateOf(ISch_Component component) =>
+        Text(component, TemplateParameter) ?? Text(component, LegacyTemplateParameter);
+
+    /// <summary>The stored pin map of a part (current parameter name, else the earlier one).</summary>
+    public static string PinMapOf(ISch_Component component) =>
+        Text(component, PinMapParameter) ?? Text(component, LegacyPinMapParameter);
+
+    private static string Text(ISch_Component component, string name) {
+      string text = component?.GetState_SchParameterByName(name)?.GetState_Text()?.Trim();
+      return string.IsNullOrEmpty(text) ? null : text;
+    }
 
     // ---------------------------------------------------------------------------------------------
     // Applying templates

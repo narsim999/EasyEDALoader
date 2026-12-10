@@ -10,7 +10,7 @@ namespace JLCeebs {
   public static class Log {
     private static readonly object Lock = new object();
 
-    public static void Debug(string message) => System.Diagnostics.Debug.WriteLine($"[EEL+] {message}");
+    public static void Debug(string message) => System.Diagnostics.Debug.WriteLine($"[JLCeebs] {message}");
 
     public static void Warn(string message) {
       Debug(message);

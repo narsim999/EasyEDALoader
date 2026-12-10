@@ -536,5 +536,79 @@ Check("upload stem specials", AssemblyFiles.UploadSafeStem("My Board (v2)") == "
 Check("upload stem empty", AssemblyFiles.UploadSafeStem("Copy") == "Project");
 Check("upload stem plain", AssemblyFiles.UploadSafeStem("BMS") == "BMS");
 
+
+// Moving an earlier AltiumEEPlus folder to the JLCeebs names (file step).
+{
+  string docs = Path.Combine(Path.GetTempPath(), "jlceebs-migration-" + Guid.NewGuid().ToString("N"));
+  string oldDir = Path.Combine(docs, "AltiumEEPlus"), newDir = Path.Combine(docs, "JLCeebs");
+  void Put(string path, string text) { Directory.CreateDirectory(Path.GetDirectoryName(path)); File.WriteAllText(path, text); }
+  Dictionary<string, string> Snap(string dir) => Directory.GetFiles(dir, "*", SearchOption.AllDirectories)
+      .ToDictionary(f => f.Substring(dir.Length), f => Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(f))));
+  Put(Path.Combine(oldDir, "settings.json"), "{ \"LibraryFolder\": \"" + oldDir.Replace("\\", "\\\\") + "\", \"SchLibName\": \"EasyEDAPlus.SchLib\", \"PcbLibName\": \"EasyEDAPlus.PcbLib\", \"DefaultBoards\": 7 }");
+  Put(Path.Combine(oldDir, "EasyEDAPlus.SchLib"), "schlib-bytes");
+  Put(Path.Combine(oldDir, "EasyEDAPlus.PcbLib"), "pcblib-bytes");
+  Put(Path.Combine(oldDir, "jlc-rotations.csv"), "rot");
+  Put(Path.Combine(oldDir, "import-errors.log"), "old log\n");
+  Put(Path.Combine(oldDir, "settings.before-polygon.json"), "{}");
+  Put(Path.Combine(oldDir, "cache", "easyeda", "C1.json"), "{c1}");
+  Put(Path.Combine(oldDir, "History", "EasyEDAPlus.SchLib.~(1).SchLib"), "backup");
+  Put(Path.Combine(newDir, "import-errors.log"), "new log\n");  // logged before the move
+  var oldBefore = Snap(oldDir);
+  var r = LibraryMigration.CopyFiles(docs);
+  Check("migration: done", r.Migrated, string.Join(" | ", r.Messages));
+  Check("migration: old folder untouched", Snap(oldDir).OrderBy(k => k.Key).SequenceEqual(oldBefore.OrderBy(k => k.Key)));
+  Check("migration: SchLib renamed, same bytes", File.ReadAllText(Path.Combine(newDir, "JLCeebs.SchLib")) == "schlib-bytes");
+  Check("migration: PcbLib renamed, same bytes", File.ReadAllText(Path.Combine(newDir, "JLCeebs.PcbLib")) == "pcblib-bytes");
+  Check("migration: no old names in new folder", !Directory.GetFiles(newDir, "*", SearchOption.AllDirectories).Any(f => f.Contains("EasyEDAPlus")),
+        string.Join(",", Directory.GetFiles(newDir, "*", SearchOption.AllDirectories)));
+  Check("migration: other files copied", File.ReadAllText(Path.Combine(newDir, "jlc-rotations.csv")) == "rot" &&
+                                         File.ReadAllText(Path.Combine(newDir, "cache", "easyeda", "C1.json")) == "{c1}");
+  Check("migration: log merged, old first", File.ReadAllText(Path.Combine(newDir, "import-errors.log")).StartsWith("old log\nnew log\n"));
+  Check("migration: backups left behind", !File.Exists(Path.Combine(newDir, "settings.before-polygon.json")) && !Directory.Exists(Path.Combine(newDir, "History")) &&
+                                          r.LeftBehind.Contains("settings.before-polygon.json"), string.Join(",", r.LeftBehind));
+  var js = JObject.Parse(File.ReadAllText(Path.Combine(newDir, "settings.json")));
+  Check("migration: settings rewritten", (string)js["SchLibName"] == "JLCeebs.SchLib" && (string)js["PcbLibName"] == "JLCeebs.PcbLib" &&
+                                         js["LibraryFolder"].Type == JTokenType.Null && (int)js["DefaultBoards"] == 7, js.ToString());
+  var pend = Newtonsoft.Json.JsonConvert.DeserializeObject<LibraryMigration.Pending>(File.ReadAllText(Path.Combine(newDir, LibraryMigration.PendingFileName)));
+  Check("migration: pending notes", pend.OldPcbLib == Path.Combine(oldDir, "EasyEDAPlus.PcbLib") && pend.NewPcbLib == Path.Combine(newDir, "JLCeebs.PcbLib") &&
+                                    pend.NewSchLib == Path.Combine(newDir, "JLCeebs.SchLib") && pend.OldFolder == oldDir);
+  Check("migration: no temp folder left", !Directory.Exists(newDir + ".migrating"));
+  var newBefore = Snap(newDir);
+  var again = LibraryMigration.CopyFiles(docs);
+  Check("migration: runs once", !again.Migrated && Snap(newDir).OrderBy(k => k.Key).SequenceEqual(newBefore.OrderBy(k => k.Key)));
+  Check("migration: old link by path", LibraryMigration.IsOldPcbLibLink(Path.Combine(oldDir, "EasyEDAPlus.PcbLib"), pend));
+  Check("migration: old link by name", LibraryMigration.IsOldPcbLibLink("EasyEDAPlus.PcbLib", pend));
+  Check("migration: new link is not old", !LibraryMigration.IsOldPcbLibLink(pend.NewPcbLib, pend) && !LibraryMigration.IsOldPcbLibLink("JLCeebs.PcbLib", pend));
+  Check("migration: other folder's EasyEDAPlus.PcbLib is not ours", !LibraryMigration.IsOldPcbLibLink(Path.Combine(docs, "Else", "EasyEDAPlus.PcbLib"), pend));
+  Directory.Delete(docs, true);
+
+  // Libraries kept elsewhere: only settings move; names and folder unchanged; nothing to relink.
+  docs = Path.Combine(Path.GetTempPath(), "jlceebs-migration-" + Guid.NewGuid().ToString("N"));
+  oldDir = Path.Combine(docs, "AltiumEEPlus"); newDir = Path.Combine(docs, "JLCeebs");
+  string elsewhere = Path.Combine(docs, "MyLibs");
+  Put(Path.Combine(oldDir, "settings.json"), "{ \"LibraryFolder\": \"" + elsewhere.Replace("\\", "\\\\") + "\", \"SchLibName\": \"EasyEDAPlus.SchLib\" }");
+  r = LibraryMigration.CopyFiles(docs);
+  js = JObject.Parse(File.ReadAllText(Path.Combine(newDir, "settings.json")));
+  Check("migration: custom folder kept", r.Migrated && (string)js["LibraryFolder"] == elsewhere && (string)js["SchLibName"] == "EasyEDAPlus.SchLib" &&
+                                         !File.Exists(Path.Combine(newDir, LibraryMigration.PendingFileName)), js.ToString());
+  Directory.Delete(docs, true);
+
+  // Only one of the two libraries: neither is moved; the old folder stays the library folder.
+  docs = Path.Combine(Path.GetTempPath(), "jlceebs-migration-" + Guid.NewGuid().ToString("N"));
+  oldDir = Path.Combine(docs, "AltiumEEPlus"); newDir = Path.Combine(docs, "JLCeebs");
+  Put(Path.Combine(oldDir, "EasyEDAPlus.SchLib"), "s");
+  r = LibraryMigration.CopyFiles(docs);
+  js = JObject.Parse(File.ReadAllText(Path.Combine(newDir, "settings.json")));
+  Check("migration: half pair not moved", r.Migrated && !File.Exists(Path.Combine(newDir, "JLCeebs.SchLib")) && (string)js["LibraryFolder"] == oldDir &&
+                                          !File.Exists(Path.Combine(newDir, LibraryMigration.PendingFileName)), js.ToString());
+  Directory.Delete(docs, true);
+
+  // No old folder: nothing happens.
+  docs = Path.Combine(Path.GetTempPath(), "jlceebs-migration-" + Guid.NewGuid().ToString("N"));
+  Directory.CreateDirectory(docs);
+  Check("migration: nothing to move", !LibraryMigration.CopyFiles(docs).Migrated && !Directory.Exists(Path.Combine(docs, "JLCeebs")));
+  Directory.Delete(docs, true);
+}
+
 Console.WriteLine($"{passes} passed, {failures} failed");
 return failures == 0 ? 0 : 1;

@@ -314,10 +314,10 @@ namespace JLCeebs {
   public sealed class LibrarySymbol {
     public TemplateModel Model { get; set; }
 
-    /// <summary>The template the part was drawn with ("EEL+ Template"), or null.</summary>
+    /// <summary>The template the part was drawn with ("JLCeebs Template"), or null.</summary>
     public string Template { get; set; }
 
-    /// <summary>The stored pin to pad map ("EEL+ Pin Map"), or null.</summary>
+    /// <summary>The stored pin to pad map ("JLCeebs Pin Map"), or null.</summary>
     public string PinMap { get; set; }
 
     public int PartCount { get; set; } = 1;

@@ -17,6 +17,28 @@ be in the program; a wrong symbol/footprint link can short a whole PCB.
   -p:AnalysisMode=All`). Done: fixed tie-break in `PassiveSwap.Best` (LCSC code), invariant
   integer parse in `BomFile`. Parsing/formatting of values already uses InvariantCulture.
 
+## Rename to JLCeebs names (11 Dec morning, branch `rename-to-jlceebs`, NOT live-tested yet)
+User asked that nothing says EasyEDA Loader Plus any more: folder Documents\JLCeebs, libraries
+JLCeebs.SchLib / JLCeebs.PcbLib, parameters "JLCeebs Template" / "JLCeebs Pin Map", log tag [JLCeebs].
+- Migration (`JLCeebs/Migration/`): step 1 (Settings.Load, file copy, unit tested in JlcTests)
+  copies Documents\AltiumEEPlus to a temp folder, renames the two libraries, rewrites settings.json,
+  moves it into Documents\JLCeebs with settings.json last; Altium backups (History), settings
+  backups and anything else named EasyEDAPlus stay behind. The OLD FOLDER IS NEVER CHANGED.
+  Step 2 (first JLCeebs command, in Altium): in the copied SchLib every footprint link to the old
+  PcbLib (full path, or the bare name) is pointed at the new PcbLib, the EEL+ parameters are
+  renamed; before saving each part is compared (pins, model names/maps, parameter values), every
+  footprint must exist in JLCeebs.PcbLib and no old link/parameter may remain; after saving the file
+  bytes are searched for the old path and "EEL+ ". Any failure: not saved, settings point back at
+  the old folder and names, JLCeebs works exactly as before, the user is told why.
+- Placed parts/footprints made before the rename are still recognised: `Settings.IsOwnSchLib` /
+  `IsOwnPcbLib` accept EasyEDAPlus.SchLib/.PcbLib (the CPL origin rule depends on this: footprints
+  from our PcbLib use EasyEDA's origin), `SymbolTemplates.TemplateOf/PinMapOf` read the old
+  parameter names as a fallback, and Replace removes the old-named parameters from the placed part.
+- MUST TEST LIVE before installing for real: run on the PC (copy of the user's Documents folder
+  state is fine: the migration only adds Documents\JLCeebs), then verify.py on the new libraries,
+  Update PCB on the BMS copy, Replace on a part placed before the rename, CPL origin of an old
+  footprint, and the "go back" path (e.g. a SchLib with a footprint missing from the PcbLib).
+
 ## Session 11 Dec 00:15-00:45: dual MOSFETs as one symbol, preview, Edit symbol (all live-tested)
 - Dual MOSFETs: `Symbols/TemplateModel.cs` (`DualChannels.Merge` / `Plan`, pure, unit tested in
   Tests/PinTests) turns parts A/B into ONE part: the template twice side by side, pins G1 D1 S1 G2

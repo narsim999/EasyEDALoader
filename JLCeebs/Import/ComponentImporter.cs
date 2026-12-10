@@ -522,8 +522,8 @@ namespace JLCeebs {
       var templates = new Dictionary<string, ISch_Component>(StringComparer.OrdinalIgnoreCase);
       foreach (var component in all) {
         string name = component.GetState_LibReference();
-        string templateName = component.GetState_SchParameterByName(SymbolTemplates.TemplateParameter)?.GetState_Text();
-        string pinMapText = component.GetState_SchParameterByName(SymbolTemplates.PinMapParameter)?.GetState_Text();
+        string templateName = SymbolTemplates.TemplateOf(component);
+        string pinMapText = SymbolTemplates.PinMapOf(component);
         if (string.IsNullOrEmpty(templateName) || string.IsNullOrEmpty(pinMapText)) {
           continue;
         }
