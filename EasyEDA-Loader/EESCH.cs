@@ -7,11 +7,11 @@ namespace EasyEDA_Loader {
     public static ISch_Lib GetCurrentSchLibrary() {
       var schDoc = AltiumApi.GlobalVars.SCHServer.GetCurrentSchDocument();
       if (schDoc == null) {
-        MessageBox.Show("This is not a SCH library document", "EasyEDA Loader Error", MessageBoxButtons.OK, MessageBoxIcon.Hand);
+        MessageBox.Show("This is not a SCH library document", PluginInfo.DisplayName + " error", MessageBoxButtons.OK, MessageBoxIcon.Hand);
         return null;
       }
       if (schDoc != null && schDoc.GetState_ObjectId() != SCH.TObjectId.eSchLib) {
-        MessageBox.Show("Open schematic library", "EasyEDA Loader Error", MessageBoxButtons.OK, MessageBoxIcon.Hand);
+        MessageBox.Show("Open schematic library", PluginInfo.DisplayName + " error", MessageBoxButtons.OK, MessageBoxIcon.Hand);
         return null;
       }
 

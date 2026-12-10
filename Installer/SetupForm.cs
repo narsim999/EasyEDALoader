@@ -34,7 +34,7 @@ namespace EasyEdaLoaderPlusSetup {
       _quietInstall = quietInstall;
       _version = Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
 
-      Text = "EasyEDA Loader+ Setup";
+      Text = "JLCeebs Setup";
       Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
       Font = new Font("Segoe UI", 9F);
       FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -72,7 +72,7 @@ namespace EasyEdaLoaderPlusSetup {
         Location = new Point(18, 18),
       };
       var title = new Label {
-        Text = "EasyEDA Loader+",
+        Text = "JLCeebs",
         ForeColor = Color.White,
         Font = new Font("Segoe UI Semibold", 15F),
         AutoSize = true,
@@ -105,7 +105,7 @@ namespace EasyEdaLoaderPlusSetup {
         AutoSize = true,
         MaximumSize = new Size(520, 0),
         Margin = new Padding(0, 0, 0, 8),
-        Text = "Adds the \"EasyEDA Loader+\" command to Altium Designer. It installs next to the original " +
+        Text = "Adds the \"JLCeebs\" command to Altium Designer. It installs next to the original " +
                "EasyEDA Loader and keeps its own library (Documents\\AltiumEEPlus), so both can be used.\n\n" +
                "Install into:",
       });
@@ -174,7 +174,7 @@ namespace EasyEdaLoaderPlusSetup {
       if (targets.Count == 0) {
         return;
       }
-      if (!install && MessageBox.Show(this, "Remove EasyEDA Loader+ from the selected Altium installation(s)?\n\n" +
+      if (!install && MessageBox.Show(this, "Remove JLCeebs from the selected Altium installation(s)?\n\n" +
                                             "Your libraries in Documents\\AltiumEEPlus are kept.",
                                       Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) {
         return;
@@ -200,8 +200,8 @@ namespace EasyEdaLoaderPlusSetup {
         SetStatus(install ? "Installed. " + restart : "Removed. " + restart, error: false);
         if (install) {
           MessageBox.Show(this,
-              "EasyEDA Loader+ is installed.\n\n" + restart + "\n\nYou will find it in the schematic menu bar " +
-              "and under File and Tools as \"EasyEDA Loader+\".",
+              "JLCeebs is installed.\n\n" + restart + "\n\nYou will find it in the schematic menu bar " +
+              "and under File and Tools as \"JLCeebs\".",
               Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
           if (_quietInstall) {
             Close();

@@ -40,7 +40,7 @@ namespace EasyEDA_Loader {
       var server = AltiumApi.GlobalVars.SCHServer;
       var schLib = server.GetSchDocumentByPath(settings.SchLibPath) as ISch_Lib;
       if (schLib == null) {
-        throw new InvalidOperationException("The EasyEDA Loader+ schematic library is not open.");
+        throw new InvalidOperationException("The JLCeebs schematic library is not open.");
       }
       var sheets = OpenSheets(projectPath);
       var placed = new Dictionary<string, List<(ISch_Component Component, string Sheet)>>(StringComparer.OrdinalIgnoreCase);

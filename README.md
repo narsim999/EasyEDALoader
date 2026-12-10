@@ -1,23 +1,25 @@
-# EasyEDA Loader+
+# JLCeebs
 
 Search the live JLCPCB / LCSC parts library from inside Altium Designer and add parts – symbol,
 footprint, 3D model and BOM fields – to your own library in one click.
 
-A fork of [EasyEDA Loader](https://github.com/expired6978/EasyEDALoader). It installs
-**alongside** the original: its own menu entry (**EasyEDA Loader+**) and its own libraries in
-`Documents\AltiumEEPlus`, so both can be used side by side.
+A fork of [EasyEDA Loader](https://github.com/expired6978/EasyEDALoader), formerly called
+EasyEDA Loader+. It installs **alongside** the original: its own menu entry (**JLCeebs**) and its
+own libraries in `Documents\AltiumEEPlus`, so both can be used side by side. (The library files
+keep their names, `EasyEDAPlus.SchLib` and `EasyEDAPlus.PcbLib`, so parts already placed in your
+designs stay linked.)
 
 ## Install
 
-Run `EasyEDA-Loader-Plus-Setup.exe`, click **Install** and restart Altium (tested on
+Run `JLCeebs-Setup.exe`, click **Install** and restart Altium (tested on
 Altium Designer 26). The same installer uninstalls it. The installer is not code-signed, so
 Windows SmartScreen may show "Windows protected your PC" for a downloaded copy; choose
 **More info → Run anyway**.
 
 ## Using it
 
-Open **EasyEDA Loader+** from the **File** or **Tools** menu (schematics and PCBs also have an
-**EasyEDA Loader+** menu). The window has six tabs:
+Open **JLCeebs** from the **File** or **Tools** menu (schematics and PCBs also have an
+**JLCeebs** menu). The window has six tabs:
 
 | Tab | What it does |
 | --- | --- |
@@ -88,7 +90,7 @@ not connect (often a thermal pad).
 
 ## Checking a project with JLCPCB
 
-**Tools → EasyEDA Loader+: Check Project with JLCPCB** (schematic or PCB) compiles the open
+**Tools → JLCeebs: Check Project with JLCPCB** (schematic or PCB) compiles the open
 project and looks up every BOM line on JLCPCB. Fitted parts are grouped by LCSC number;
 mechanical, graphical, net-tie and not-fitted (current variant) parts are left out.
 
@@ -162,7 +164,7 @@ The library contains one template symbol per kind of part:
 
 Redraw a template however you like, but keep its pin *names*: they are how each pin is matched
 to the right pad. Every part of that kind imported afterwards uses your symbol. To update parts
-that are already in the library, run **Tools → EasyEDA Loader+: Apply Symbol Templates**. It
+that are already in the library, run **Tools → JLCeebs: Apply Symbol Templates**. It
 redraws every templated part, checks each one, and saves the library only if all of them pass.
 
 ### How pins are matched
@@ -264,7 +266,7 @@ used for many JLCPCB orders.
 ## Build
 
 Requires the .NET 8 SDK and Altium Designer: run `.\Build.ps1`, which writes
-`dist\EasyEDA-Loader-Plus-Setup.exe`.
+`dist\JLCeebs-Setup.exe`.
 
 ---
 

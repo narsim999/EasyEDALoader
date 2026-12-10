@@ -58,7 +58,7 @@ namespace EasyEDA_Loader {
       client.ShowDocument(schDocument);
       var schLib = EESCH.GetCurrentSchLibrary();
       if (schLib == null || pcbLib == null) {
-        throw new InvalidOperationException("Could not open the EasyEDA Loader+ libraries.");
+        throw new InvalidOperationException("Could not open the JLCeebs libraries.");
       }
 
       bool schChanged = RemoveEmptyPlaceholder(schLib);

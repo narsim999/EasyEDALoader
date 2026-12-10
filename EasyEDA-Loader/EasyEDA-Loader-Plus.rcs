@@ -1,7 +1,7 @@
 PL
     EasyEDA-Loader-Plus:EasyEDAPlusRun
     Command='EasyEDA-Loader-Plus:EasyEDAPlusRun'
-    Caption='EasyEDA Loader+'
+    Caption='JLCeebs'
     Image=''
     Shortcut1=''
     Shortcut2=''
@@ -12,7 +12,7 @@ End
 PL
     EasyEDA-Loader-Plus:EasyEDAPlusApplyTemplates
     Command='EasyEDA-Loader-Plus:EasyEDAPlusApplyTemplates'
-    Caption='EasyEDA Loader+: Apply Symbol Templates'
+    Caption='JLCeebs: Apply Symbol Templates'
     Image=''
     Shortcut1=''
     Shortcut2=''
@@ -23,7 +23,7 @@ End
 PL
     EasyEDA-Loader-Plus:EasyEDAPlusCheckProject
     Command='EasyEDA-Loader-Plus:EasyEDAPlusCheckProject'
-    Caption='EasyEDA Loader+: Check Project with JLCPCB'
+    Caption='JLCeebs: Check Project with JLCPCB'
     Image=''
     Shortcut1=''
     Shortcut2=''

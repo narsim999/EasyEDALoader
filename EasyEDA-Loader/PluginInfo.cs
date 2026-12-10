@@ -4,11 +4,15 @@ namespace EasyEDA_Loader {
   /// plugins can be installed in Altium Designer at the same time.
   /// </summary>
   public static class PluginInfo {
+    // The plugin is called JLCeebs (it was EasyEDA Loader+). The server name, command names,
+    // DLL and library folder keep their original identifiers: Altium and existing designs refer
+    // to them, so renaming them would break installed copies and placed parts.
+
     /// <summary>Server name; must match EditorName in the .Ins file.</summary>
     public const string ServerName = "EasyEDA-Loader-Plus";
 
     /// <summary>Name shown in menus and dialog titles.</summary>
-    public const string DisplayName = "EasyEDA Loader+";
+    public const string DisplayName = "JLCeebs";
 
     /// <summary>Command that opens the part search dialog.</summary>
     public const string RunCommand = "EasyEDAPlusRun";

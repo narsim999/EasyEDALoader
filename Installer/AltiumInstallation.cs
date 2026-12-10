@@ -142,13 +142,13 @@ namespace EasyEdaLoaderPlusSetup {
         Add("Path", PluginFolder);
         Add("Status", "0");
         Add("VaultGuid", "");
-        Add("CreatedBy", "EasyEDA Loader+");
+        Add("CreatedBy", "JLCeebs");
         Add("CategoryGuid", "793A1F67-0B22-4E01-A5DE-3176A1E8C60D");
         Add("CategoryName", "");
         Add("ReadMe", "");
         Add("Help", "");
         Add("Requirements", "");
-        Add("Title", "EasyEDA Loader+");
+        Add("Title", "JLCeebs");
         Add("ShortDescription", "Load JLCPCB/LCSC parts from EasyEDA");
         Add("LongDescription",
             "Search JLCPCB/LCSC parts (including a resistor/capacitor parametric search) and add the " +

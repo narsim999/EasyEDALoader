@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    One-file Windows installer for EasyEDA Loader+. Targets .NET Framework 4.8, which ships with
+    One-file Windows installer for JLCeebs. Targets .NET Framework 4.8, which ships with
     Windows 10 and 11, so it runs without installing anything else.
 
     Build the plugin first; the installer embeds the plugin files from PluginOutputDir.
@@ -12,16 +12,16 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net48</TargetFramework>
     <LangVersion>10.0</LangVersion>
-    <AssemblyName>EasyEDA-Loader-Plus-Setup</AssemblyName>
+    <AssemblyName>JLCeebs-Setup</AssemblyName>
     <RootNamespace>EasyEdaLoaderPlusSetup</RootNamespace>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Version>2.1.0</Version>
     <FileVersion>2.1.0.0</FileVersion>
-    <Product>EasyEDA Loader+</Product>
-    <AssemblyTitle>EasyEDA Loader+ Setup</AssemblyTitle>
-    <Description>Installs the EasyEDA Loader+ extension into Altium Designer</Description>
-    <Company>EasyEDA Loader+ contributors</Company>
+    <Product>JLCeebs</Product>
+    <AssemblyTitle>JLCeebs Setup</AssemblyTitle>
+    <Description>Installs the JLCeebs extension into Altium Designer</Description>
+    <Company>JLCeebs contributors</Company>
     <Copyright>Copyright © Expired 2025, contributors 2026. GPL-3.0</Copyright>
     <PluginOutputDir Condition="'$(PluginOutputDir)' == ''">$(MSBuildThisFileDirectory)..\EasyEDA-Loader\bin\$(Configuration)</PluginOutputDir>
     <DebugType>none</DebugType>

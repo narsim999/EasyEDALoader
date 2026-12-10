@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    EasyEDA Loader+ (Altium Designer extension).
+    JLCeebs (Altium Designer extension).
 
     Build on Windows:   dotnet build -c Release   (or run ..\Build.ps1)
     Altium's SDK and DevExpress assemblies are referenced from your Altium installation.
