@@ -86,6 +86,93 @@ namespace JLCeebs {
     /// </summary>
     /// <returns>The number of pins and drawing primitives now in the component.</returns>
     public static int Apply(ISch_Component template, ISch_Component target, PinAssignment assignment) {
+      if (assignment.PartCount > 1) {
+        return ApplyParts(template, target, assignment);
+      }
+      // One part: the template once, or (dual MOSFET) twice side by side. The layout is worked out
+      // and checked before anything changes.
+      var plan = PlanFor(template, assignment, out string problem);
+      if (plan == null) {
+        throw new InvalidOperationException($"template {template.GetState_LibReference()}: {problem}");
+      }
+      ClearGraphics(target);
+      if (GraphicsCount(target) != 0) {
+        throw new InvalidOperationException("Altium did not remove the old symbol graphics");
+      }
+      if (target.GetState_PartCountNoPart0() > 1) {
+        target.SetState_PartCountNoPart0(1);
+      }
+
+      var source = Children(template).Where(c => GraphicKinds.Contains(c.GetState_ObjectId()) &&
+                                                 ((ISch_GraphicalObject)c).GetState_OwnerPartId() <= 1)
+                                     .ToList();
+      var pins = Children<ISch_Pin>(template, TObjectId.ePin)
+          .Where(p => p.GetState_OwnerPartId() <= 1)
+          .ToDictionary(p => (p.GetState_Name() ?? "").Trim().ToUpperInvariant());
+      int added = 0;
+      foreach (double dx in plan.ChannelOffsets) {
+        foreach (var child in source.Where(c => c.GetState_ObjectId() != TObjectId.ePin)) {
+          if (child.Replicate() is ISch_GraphicalObject copy) {
+            copy.SetState_OwnerPartId(1);
+            if (dx != 0) {
+              copy.MoveByXY(AltiumApi.MilsToCoord(dx), 0);
+            }
+            target.AddSchObject(copy);
+            added++;
+          }
+        }
+      }
+      int pinColor = 0;
+      foreach (var placed in plan.Pins) {
+        var from = pins[placed.SourceName.Trim().ToUpperInvariant()];
+        pinColor = from.GetState_Color();
+        // Altium does not expose pin properties on replicated pins, so pins are rebuilt.
+        var pin = ClonePin(from, placed.Pads[0]);
+        pin.SetState_Name(placed.Name);
+        pin.SetState_OwnerPartId(1);
+        if (placed.Dx != 0) {
+          var at = from.GetState_Location();
+          pin.SetState_Location(new DXP.Point { X = at.X + AltiumApi.MilsToCoord(placed.Dx), Y = at.Y });
+        }
+        target.AddSchObject(pin);
+        added++;
+      }
+      foreach (var line in plan.Lines) {
+        var obj = AltiumApi.GlobalVars.SCHServer.SchObjectFactory(TObjectId.eLine, TObjectCreationMode.eCreate_Default) as ISch_Line;
+        if (obj == null) {
+          throw new InvalidOperationException("Altium could not create a line");
+        }
+        obj.SetState_OwnerPartId(1);
+        obj.SetState_OwnerPartDisplayMode(0);
+        obj.SetState_Location(new DXP.Point { X = AltiumApi.MilsToCoord(line.X1), Y = AltiumApi.MilsToCoord(line.Y1) });
+        obj.SetState_Corner(new DXP.Point { X = AltiumApi.MilsToCoord(line.X2), Y = AltiumApi.MilsToCoord(line.Y2) });
+        obj.SetState_LineWidth(TSize.eSmall);
+        obj.SetState_Color(pinColor);
+        target.AddSchObject(obj);
+        added++;
+      }
+
+      CopyTextPlacement(template.GetState_SchDesignator(), target.GetState_SchDesignator(), plan.TextDx);
+      CopyTextPlacement(template.GetState_SchComment(), target.GetState_SchComment(), plan.TextDx);
+      target.SetState_PinsMoveable(template.GetState_PinsMoveable());
+      target.GraphicallyInvalidate();
+
+      int actual = GraphicsCount(target);
+      if (actual != added) {
+        throw new InvalidOperationException($"the symbol has {actual} pins/primitives after applying the template, expected {added}");
+      }
+      return actual;
+    }
+
+    /// <summary>
+    /// The layout of a one-part assignment on a template (see <see cref="DualChannels.Plan"/>), or
+    /// null with the reason.
+    /// </summary>
+    public static SymbolPlan PlanFor(ISch_Component template, PinAssignment assignment, out string problem) =>
+        DualChannels.Plan(TemplateReader.Read(template), assignment, out problem);
+
+    /// <summary>The older layout: one part per channel (parts A and B).</summary>
+    private static int ApplyParts(ISch_Component template, ISch_Component target, PinAssignment assignment) {
       string problem = CheckTemplatePins(template, assignment);
       if (problem != null) {
         throw new InvalidOperationException(problem);
@@ -94,8 +181,7 @@ namespace JLCeebs {
       if (GraphicsCount(target) != 0) {
         throw new InvalidOperationException("Altium did not remove the old symbol graphics");
       }
-      // Only multi-channel parts (dual MOSFETs) get extra parts: A, B, ...
-      if (assignment.PartCount > 1 && target.GetState_PartCountNoPart0() < assignment.PartCount) {
+      if (target.GetState_PartCountNoPart0() < assignment.PartCount) {
         target.SetState_PartCountNoPart0(assignment.PartCount);
       }
 
@@ -107,7 +193,6 @@ namespace JLCeebs {
           ISch_GraphicalObject copy;
           if (child.GetState_ObjectId() == TObjectId.ePin) {
             var pin = (ISch_Pin)child;
-            // Altium does not expose pin properties on replicated pins, so pins are rebuilt.
             var pads = assignment.PadsFor(part, pin.GetState_Name());
             copy = ClonePin(pin, pads[0]);
           } else {
@@ -121,8 +206,8 @@ namespace JLCeebs {
         }
       }
 
-      CopyTextPlacement(template.GetState_SchDesignator(), target.GetState_SchDesignator());
-      CopyTextPlacement(template.GetState_SchComment(), target.GetState_SchComment());
+      CopyTextPlacement(template.GetState_SchDesignator(), target.GetState_SchDesignator(), 0);
+      CopyTextPlacement(template.GetState_SchComment(), target.GetState_SchComment(), 0);
       target.SetState_PinsMoveable(template.GetState_PinsMoveable());
       target.GraphicallyInvalidate();
 
@@ -167,11 +252,12 @@ namespace JLCeebs {
       return pin;
     }
 
-    private static void CopyTextPlacement(ISch_Parameter from, ISch_Parameter to) {
+    private static void CopyTextPlacement(ISch_Parameter from, ISch_Parameter to, double dxMils) {
       if (from == null || to == null) {
         return;
       }
-      to.SetState_Location(from.GetState_Location());
+      var at = from.GetState_Location();
+      to.SetState_Location(new DXP.Point { X = at.X + AltiumApi.MilsToCoord(dxMils), Y = at.Y });
       to.SetState_Orientation(from.GetState_Orientation());
       to.SetState_Justification(from.GetState_Justification());
       to.SetState_FontId(from.GetState_FontId());

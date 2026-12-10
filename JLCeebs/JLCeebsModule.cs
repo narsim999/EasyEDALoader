@@ -56,9 +56,13 @@ namespace JLCeebs {
       var startDocument = startView?.GetOwnerDocument();
 
       var settings = Settings.Reload();
-      var window = new LoaderWindow(() => LibraryReader.Read(settings));
+      var window = new LoaderWindow(() => LibraryReader.Read(settings), name => ReadSymbol(settings, name));
       new WindowInteropHelper(window) { Owner = Process.GetCurrentProcess().MainWindowHandle };
       if (window.ShowDialog() != true) {
+        return;
+      }
+      if (window.EditLibReference != null) {
+        ShowInLibrary(settings, window.EditLibReference);
         return;
       }
       if (window.PlaceLibReference != null) {
@@ -169,6 +173,40 @@ namespace JLCeebs {
         Add(workspace.DM_InstalledLibraries(i)?.DM_FullPath());
       }
       return installed;
+    }
+
+    /// <summary>Reads one component of the plugin's schematic library for the preview.</summary>
+    private static LibrarySymbol ReadSymbol(Settings settings, string libReference) {
+      var component = AltiumApi.GlobalVars.SCHServer.LoadComponentFromLibrary(libReference, settings.SchLibPath);
+      if (component == null) {
+        return null;
+      }
+      return new LibrarySymbol {
+        Model = TemplateReader.Read(component),
+        Template = component.GetState_SchParameterByName(SymbolTemplates.TemplateParameter)?.GetState_Text(),
+        PinMap = component.GetState_SchParameterByName(SymbolTemplates.PinMapParameter)?.GetState_Text(),
+        PartCount = Math.Max(1, component.GetState_PartCountNoPart0()),
+      };
+    }
+
+    /// <summary>Opens the plugin's schematic library with the part shown in the editor, ready to edit.</summary>
+    private static void ShowInLibrary(Settings settings, string libReference) {
+      var client = AltiumApi.GlobalVars.Client;
+      var document = client.OpenDocument("SchLib", settings.SchLibPath);
+      if (document == null) {
+        ShowMessage($"Could not open {settings.SchLibPath}.", MessageBoxIcon.Warning);
+        return;
+      }
+      client.ShowDocument(document);
+      var schLib = AltiumApi.GlobalVars.SCHServer.GetSchDocumentByPath(settings.SchLibPath) as ISch_Lib;
+      var component = schLib?.GetState_SchComponentByLibRef(libReference);
+      if (component == null) {
+        ShowMessage($"{libReference} is not in {settings.SchLibName}.", MessageBoxIcon.Warning);
+        return;
+      }
+      schLib.SetState_Current_SchComponent(component);
+      schLib.GraphicallyInvalidate();
+      Log.Info($"Opened {libReference} in {settings.SchLibName} for editing.");
     }
 
     private static bool IsSheet(ISch_Document document) =>

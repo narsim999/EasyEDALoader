@@ -155,6 +155,25 @@ def main(schlib, pcblib, ee_files):
             for pad in pads_of(pin['designator']):
                 actual.setdefault(pad, set()).add((pin['part'], pin['name'].upper()))
 
+        # A dual MOSFET drawn as ONE part names its pins G1, D1, S1, G2, D2, S2; a pin shared by
+        # both channels keeps its plain name. Translate to (channel, role) like two-part duals.
+        single_dual = (template in ('NMOS', 'PMOS') and (comp['part_count'] or 1) <= 1 and
+                       any(re.fullmatch(r'[GDS][12]', pin['name'].upper()) for pin in comp['pins']))
+        if single_dual:
+            translated = {}
+            for pad, owners in actual.items():
+                out = set()
+                for part, name in owners:
+                    m = re.fullmatch(r'([GDS])([12])?', name)
+                    if not m or part != 1:
+                        out.add((part, name))
+                    elif m.group(2):
+                        out.add((int(m.group(2)), m.group(1)))
+                    else:
+                        out |= {(1, m.group(1)), (2, m.group(1))}
+                translated[pad] = out
+            actual = translated
+
         data = ee.get(lcsc)
         if data is None:
             print(f'SKIP {libref} ({lcsc}): no EasyEDA reference data')
@@ -198,9 +217,9 @@ def main(schlib, pcblib, ee_files):
             if len(ee_pins) != 2 or any(len(e) != 1 for e in ends) or ends[0] == ends[1]:
                 problems.append(f'non-polar pins wrong: {ends}')
         else:
-            dual = (comp['part_count'] or 1) >= 2
-            if template in ('NMOS', 'PMOS') and (comp['part_count'] or 1) != max(len(ee_parts), 1) \
-                    and len(ee_parts) > 1:
+            dual = (comp['part_count'] or 1) >= 2 or single_dual
+            if template in ('NMOS', 'PMOS') and not single_dual and \
+                    (comp['part_count'] or 1) != max(len(ee_parts), 1) and len(ee_parts) > 1:
                 problems.append(f'{comp["part_count"]} parts, EasyEDA has {len(ee_parts)}')
             for part_no, num, name in ee_pins3:
                 if len(ee_parts) > 1:

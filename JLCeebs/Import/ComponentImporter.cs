@@ -265,7 +265,7 @@ namespace JLCeebs {
       PinAssignment assignment = null;
       int graphicsCount = 0;
       if (allowTemplate && _settings.UseSymbolTemplates && naming.TemplateName != null) {
-        assignment = TryApplyTemplate(schLib, component, naming, selection, facts.LcscCode, summary,
+        assignment = TryApplyTemplate(schLib, component, naming, selection, facts.LcscCode, _settings.SingleSymbolDuals, summary,
                                       out graphicsCount, out bool failedMidway);
         if (failedMidway) {
           // Never mix a half-applied template with the EasyEDA symbol: start again.
@@ -353,7 +353,7 @@ namespace JLCeebs {
     /// when the template cannot be used safely, so the EasyEDA symbol is drawn instead.
     /// </summary>
     private static PinAssignment TryApplyTemplate(ISch_Lib schLib, ISch_Component component, PartNaming naming,
-                                                  ComponentSelection selection, string lcsc,
+                                                  ComponentSelection selection, string lcsc, bool singleSymbolDuals,
                                                   ImportSummary summary, out int graphicsCount,
                                                   out bool failedMidway) {
       graphicsCount = 0;
@@ -371,8 +371,19 @@ namespace JLCeebs {
       if (result.Problem != null) {
         summary.Notes.Add($"{lcsc}: {result.Problem}");
       }
+      var assignment = result.Assignment;
+      if (assignment.PartCount == 2 && singleSymbolDuals) {
+        // Both channels in one symbol, when that is safe; otherwise parts A and B as before.
+        var merged = DualChannels.Merge(assignment, out string why);
+        if (merged != null && SymbolTemplates.PlanFor(template, merged, out why) != null) {
+          assignment = merged;
+        } else {
+          summary.Notes.Add($"{lcsc}: drawn as two parts, not one symbol ({why})");
+          Log.Info($"{lcsc}: dual kept as two parts: {why}");
+        }
+      }
       try {
-        graphicsCount = SymbolTemplates.Apply(template, component, result.Assignment);
+        graphicsCount = SymbolTemplates.Apply(template, component, assignment);
       } catch (Exception ex) {
         // The caller starts again from a fresh component with the EasyEDA symbol.
         if (ex is not InvalidOperationException) {
@@ -383,8 +394,8 @@ namespace JLCeebs {
         return null;
       }
       EESCH.AddParameter(component, SymbolTemplates.TemplateParameter, naming.TemplateName);
-      EESCH.AddParameter(component, SymbolTemplates.PinMapParameter, result.Assignment.Format());
-      return result.Assignment;
+      EESCH.AddParameter(component, SymbolTemplates.PinMapParameter, assignment.Format());
+      return assignment;
     }
 
     private static string UniqueLibReference(ISch_Lib lib, string wanted, string lcsc) {

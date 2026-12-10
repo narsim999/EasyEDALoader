@@ -135,7 +135,6 @@ namespace JLCeebs {
     private readonly SimpleButton _cancel = Button("Cancel", 80);
     private readonly List<SimpleButton> _searchButtons = new List<SimpleButton>();
     private readonly Image _thumbnail = new Image {
-      Height = 110,
       Stretch = Stretch.Uniform,
       Cursor = Cursors.Hand,
       ToolTip = "Click to enlarge",
@@ -147,6 +146,10 @@ namespace JLCeebs {
     private readonly CanvasZoomPanHelper _symbolZoom;
     private readonly CanvasZoomPanHelper _footprintZoom;
     private EeFootprint3dModel _currentModel;
+    private readonly Func<string, LibrarySymbol> _readSymbol;
+    private readonly Dictionary<string, LibrarySymbol> _symbols = new Dictionary<string, LibrarySymbol>(StringComparer.OrdinalIgnoreCase);
+    private readonly SimpleButton _editSymbol = Button("Edit symbol…", 95);
+    private readonly TextBlock _symbolNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.7, Margin = new Thickness(0, 2, 0, 0) };
 
     // The last search, re-run when the sort order or stock/Basic filters change.
     private Func<CancellationToken, Task<SearchOutcome>> _lastSearch;
@@ -175,14 +178,19 @@ namespace JLCeebs {
     /// <summary>A My Library part to place, set when the dialog closes with Place.</summary>
     public string PlaceLibReference { get; private set; }
 
+    /// <summary>A library part to open in the schematic library editor, set by "Edit symbol".</summary>
+    public string EditLibReference { get; private set; }
+
     public bool CloseDocuments => _closeDocs.IsChecked == true;
     public bool PlaceInSchematic => _place.IsChecked == true;
 
     /// <param name="readLibrary">Reads the parts already in the plugin's library (My Library tab).</param>
-    public LoaderWindow(Func<List<LibraryEntry>> readLibrary = null) {
+    /// <param name="readSymbol">Reads one component (a part or a _TEMPLATE_) from the schematic library.</param>
+    public LoaderWindow(Func<List<LibraryEntry>> readLibrary = null, Func<string, LibrarySymbol> readSymbol = null) {
       _readLibrary = readLibrary;
+      _readSymbol = readSymbol;
       Title = $"{PluginInfo.DisplayName} — JLCPCB / LCSC parts";
-      Width = 1220;
+      Width = 1300;
       Height = 720;
       MinWidth = 980;
       MinHeight = 560;
@@ -231,7 +239,7 @@ namespace JLCeebs {
     private UIElement BuildLayout() {
       var root = new Grid();
       root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-      root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(320) });
+      root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(380) });
       root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
       root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
       root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -293,27 +301,43 @@ namespace JLCeebs {
       Grid.SetRow(bottom, 3);
       root.Children.Add(bottom);
 
+      // Preview: the photo gets most of the room; symbol and footprint below it, each labelled.
       var preview = new Grid { Margin = new Thickness(0, 12, 12, 12) };
-      preview.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-      preview.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-      preview.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-      preview.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-      preview.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+      foreach (var height in new[] {
+                 GridLength.Auto, GridLength.Auto,                                      // title, note
+                 GridLength.Auto, new GridLength(5, GridUnitType.Star),                // Image
+                 GridLength.Auto, new GridLength(3, GridUnitType.Star), GridLength.Auto,  // Schematic symbol
+                 GridLength.Auto, new GridLength(3, GridUnitType.Star) }) {           // Footprint
+        preview.RowDefinitions.Add(new RowDefinition { Height = height });
+      }
       var title = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
-      DockPanel.SetDock(_datasheet, Dock.Right);
-      title.Children.Add(_datasheet);
+      var titleButtons = new StackPanel { Orientation = Orientation.Horizontal };
+      _editSymbol.Margin = new Thickness(0, 0, 6, 0);
+      _editSymbol.ToolTip = "Close this window and open the part in the schematic library editor (also on the right-click menu)";
+      titleButtons.Children.Add(_editSymbol);
+      titleButtons.Children.Add(_datasheet);
+      DockPanel.SetDock(titleButtons, Dock.Right);
+      title.Children.Add(titleButtons);
       title.Children.Add(new TextBlock { Text = "Preview", FontSize = 14, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
       preview.Children.Add(title);
       Grid.SetRow(_importNote, 1);
       preview.Children.Add(_importNote);
-      Grid.SetRow(_thumbnail, 2);
-      _thumbnail.Margin = new Thickness(0, 0, 0, 8);
+      void Section(string text, int row) {
+        var label = new TextBlock { Text = text, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, row == 2 ? 0 : 8, 0, 3) };
+        Grid.SetRow(label, row);
+        preview.Children.Add(label);
+      }
+      Section("Image:", 2);
+      Grid.SetRow(_thumbnail, 3);
       _thumbnail.MouseLeftButtonUp += (s, e) => ShowPhoto(_grid.CurrentItem as ResultRow);
       preview.Children.Add(_thumbnail);
-      _symbolView.Margin = new Thickness(0, 0, 0, 8);
-      Grid.SetRow(_symbolView, 3);
+      Section("Schematic symbol:", 4);
+      Grid.SetRow(_symbolView, 5);
       preview.Children.Add(_symbolView);
-      Grid.SetRow(_footprintView, 4);
+      Grid.SetRow(_symbolNote, 6);
+      preview.Children.Add(_symbolNote);
+      Section("Footprint:", 7);
+      Grid.SetRow(_footprintView, 8);
       preview.Children.Add(_footprintView);
 
       var previewBorder = new Border {
@@ -570,6 +594,22 @@ namespace JLCeebs {
         Close();
       };
       _saveModel.Click += async (s, e) => await SaveModelAsync();
+      _editSymbol.Click += (s, e) => EditCurrent();
+      var menu = new ContextMenu();
+      var editItem = new MenuItem { Header = "Edit symbol in the schematic library" };
+      editItem.Click += (s, e) => EditCurrent();
+      menu.Items.Add(editItem);
+      menu.Opened += (s, e) => editItem.IsEnabled = (_grid.CurrentItem as ResultRow)?.LibraryName != null;
+      _grid.ContextMenu = menu;
+      if (_grid.View is TableView rightClickView) {
+        // A right click first selects the row under the mouse, so the menu acts on that part.
+        rightClickView.PreviewMouseRightButtonDown += (s, e) => {
+          var hit = rightClickView.CalcHitInfo(e.OriginalSource as DependencyObject);
+          if (hit.InRow && _grid.GetRow(hit.RowHandle) is ResultRow row) {
+            _grid.CurrentItem = row;
+          }
+        };
+      }
       UpdateButtons();
     }
 
@@ -583,6 +623,7 @@ namespace JLCeebs {
         _add.Content = count > 1 ? $"Add {count} to library" : "Add to library";
       }
       _saveModel.IsEnabled = _currentModel != null;
+      _editSymbol.IsEnabled = (_grid.CurrentItem as ResultRow)?.LibraryName != null;
       _datasheet.IsEnabled = PartClassifier.SafeUrl((_grid.CurrentItem as ResultRow)?.Datasheet) != null;
     }
 
@@ -1080,6 +1121,14 @@ namespace JLCeebs {
       ShowLibrary();
     }
 
+    private void EditCurrent() {
+      if (_grid.CurrentItem is ResultRow { LibraryName: { } name }) {
+        EditLibReference = name;
+        DialogResult = true;
+        Close();
+      }
+    }
+
     private void PlaceCurrent() {
       if (_grid.CurrentItem is ResultRow { LibraryName: { } name }) {
         PlaceLibReference = name;
@@ -1102,6 +1151,7 @@ namespace JLCeebs {
       _importNote.Text = row?.LibraryName != null ? $"In your library as {row.LibraryName}" : row?.ImportNote;
       _symbolCanvas.Children.Clear();
       _footprintCanvas.Children.Clear();
+      _symbolNote.Text = "";
       _currentModel = null;
       UpdateButtons();
       if (row == null) {
@@ -1133,8 +1183,10 @@ namespace JLCeebs {
         }
         if (symbolShapes != null) {
           SymbolDrawing.DrawComponent(_symbolCanvas, symbolShapes);
-          _ = Dispatcher.InvokeAsync(_symbolZoom.FitToBoundingBox, DispatcherPriority.Loaded);
+          _symbolNote.Text = "EasyEDA's symbol";
         }
+        ShowTemplateSymbol(row, component);
+        _ = Dispatcher.InvokeAsync(_symbolZoom.FitToBoundingBox, DispatcherPriority.Loaded);
         var footprint = component.PackageDetail?.Footprint;
         if (footprint != null) {
           _currentModel = footprint.GetModel();
@@ -1159,6 +1211,102 @@ namespace JLCeebs {
       } catch (Exception ex) {
         Log.Debug($"Preview failed for {row.Lcsc}: {ex.Message}");
       }
+    }
+
+    /// <summary>
+    /// Replaces EasyEDA's drawing with the symbol the part really gets: for a part already in the
+    /// library, the library part itself; otherwise the user's template laid out exactly as the
+    /// import lays it out (same pin map, same layout code). Leaves EasyEDA's drawing, and says why,
+    /// when that cannot be drawn faithfully.
+    /// </summary>
+    private void ShowTemplateSymbol(ResultRow row, ComponentInfo component) {
+      try {
+        if (row.LibraryName != null) {
+          var part = Symbol(row.LibraryName);
+          if (part?.Model == null || part.Model.Pins.Count == 0) {
+            return;
+          }
+          if (part.Model.Unsupported != null) {
+            _symbolNote.Text = $"EasyEDA's symbol shown: your library part has a {part.Model.Unsupported}, which the preview cannot draw";
+            return;
+          }
+          TemplateDrawing.Draw(_symbolCanvas, part.Model, part.AsIs());
+          _symbolNote.Text = "As in your library" + (part.PartCount > 1 ? $" (part A of {part.PartCount})" : "");
+          return;
+        }
+        if (!Settings.Current.UseSymbolTemplates) {
+          return;
+        }
+        var facts = row.PartInfo?.Facts ?? (row.Jlc != null ? EasyedaApi.FromJlcPart(row.Jlc).Facts : null);
+        var naming = facts != null ? PartClassifier.Name(facts) : null;
+        if (naming?.TemplateName == null) {
+          return;
+        }
+        var result = PinAssigner.Build(naming, SymbolParts.Of(component), component.PackageDetail?.Footprint);
+        if (result.Assignment == null) {
+          return;
+        }
+        var template = Symbol(naming.TemplateName);
+        string templateName = naming.TemplateName.Replace("_TEMPLATE_", "");
+        if (template?.Model == null) {
+          _symbolNote.Text = $"EasyEDA's symbol shown: {naming.TemplateName} is not in your library yet (it is added with the first part)";
+          return;
+        }
+        if (template.Model.Unsupported != null) {
+          _symbolNote.Text = $"EasyEDA's symbol shown: your {templateName} template has a {template.Model.Unsupported}, which the preview cannot draw";
+          return;
+        }
+        var assignment = result.Assignment;
+        string why = null;
+        if (assignment.PartCount == 2 && Settings.Current.SingleSymbolDuals) {
+          var merged = DualChannels.Merge(assignment, out why);
+          if (merged != null && DualChannels.Plan(template.Model, merged, out why) != null) {
+            assignment = merged;
+          }
+        }
+        if (assignment.PartCount == 1) {
+          var plan = DualChannels.Plan(template.Model, assignment, out string problem);
+          if (plan == null) {
+            _symbolNote.Text = $"EasyEDA's symbol shown: {problem}";
+            return;
+          }
+          TemplateDrawing.Draw(_symbolCanvas, template.Model, plan);
+          _symbolNote.Text = $"Your {templateName} template" + (plan.Dual ? ", both channels in one symbol" : "") +
+                             ". Numbers are the pads each pin connects to.";
+        } else {
+          // Two parts (A and B): part A is shown.
+          var partA = new PinAssignment();
+          foreach (string name in assignment.PinNames(1)) {
+            partA.Add(1, name, assignment.PadsFor(1, name));
+          }
+          var plan = DualChannels.Plan(template.Model, partA, out string problem);
+          if (plan == null) {
+            _symbolNote.Text = $"EasyEDA's symbol shown: {problem}";
+            return;
+          }
+          TemplateDrawing.Draw(_symbolCanvas, template.Model, plan);
+          _symbolNote.Text = $"Your {templateName} template, part A of {assignment.PartCount}" +
+                             (why != null ? $" (not one symbol: {why})" : "") + ". Numbers are pads.";
+        }
+      } catch (Exception ex) {
+        Log.Debug($"Template preview failed for {row.Lcsc}: {ex.Message}");
+      }
+    }
+
+    private LibrarySymbol Symbol(string libReference) {
+      if (_readSymbol == null || string.IsNullOrEmpty(libReference)) {
+        return null;
+      }
+      if (!_symbols.TryGetValue(libReference, out var symbol)) {
+        try {
+          symbol = _readSymbol(libReference);
+        } catch (Exception ex) {
+          Log.Debug($"Could not read {libReference} from the library: {ex.Message}");
+          symbol = null;
+        }
+        _symbols[libReference] = symbol;
+      }
+      return symbol;
     }
 
     // ---------------------------------------------------------------------------------------------

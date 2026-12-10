@@ -43,6 +43,12 @@ namespace JLCeebs {
     /// </summary>
     public bool PolygonPads { get; set; }
 
+    /// <summary>
+    /// Draw a dual MOSFET as ONE symbol (both channels side by side, pins G1/D1/S1/G2/D2/S2)
+    /// instead of parts A and B. Off: the older two-part symbol.
+    /// </summary>
+    public bool SingleSymbolDuals { get; set; } = true;
+
     /// <summary>JLCPCB's feeder-loading fee per Extended part, in USD (Economic assembly).</summary>
     public double ExtendedPartFee { get; set; } = 3.0;
 

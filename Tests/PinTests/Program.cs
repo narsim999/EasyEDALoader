@@ -101,3 +101,76 @@ Expect("thermal pad without pin", PinPadMatch.PadsWithoutPin(new List<SymbolData
 Expect("pins across sub-parts", PinPadMatch.PinsWithoutPad(new List<SymbolData> { Sym("1=A"), Sym("2=B") }, Fp("1,2")).Count == 0);
 Expect("no pads: nothing reported", PinPadMatch.PinsWithoutPad(new List<SymbolData> { Sym("1=A") }, new FootprintData()).Count == 0);
 Console.WriteLine($"pin/pad match checks: {(padFailures == 0 ? "all passed" : padFailures + " FAILED")}");
+
+// Dual MOSFETs as one part: merging the channels and laying out the template twice.
+int dualFailures = 0;
+void D(string label, bool ok, string detail = "") { if (!ok) { dualFailures++; Console.WriteLine("FAIL " + label + " " + detail); } }
+TemplateModel Mosfet(int dAngle = 90, int sAngle = 270, int gAngle = 180) {
+  var t = new TemplateModel();
+  t.Pins.Add(new TplPin { Name = "G", X = 140, Y = 0, Length = 140, Angle = gAngle });
+  t.Pins.Add(new TplPin { Name = "D", X = 300, Y = 100, Length = 100, Angle = dAngle });
+  t.Pins.Add(new TplPin { Name = "S", X = 300, Y = -100, Length = 100, Angle = sAngle });
+  var body = new TplPoly(); body.Points.Add((140, -60)); body.Points.Add((380, 60)); t.Shapes.Add(body);
+  return t;
+}
+string Pads(SymbolPlan p, string name) => string.Join(",", p.Pins.Single(x => x.Name == name).Pads);
+// FS8205A: common drain on pads 2 and 5.
+var fs = PinAssigner.Build(PartClassifier.Name(Mos("2 N-Channel")), new List<SymbolData> { Sym("1=S1 2=D1/D2 3=S2 4=G2 5=D1/D2 6=G1") }, Fp("3,2,1,6,5,4")).Assignment;
+D("FS8205A is two parts", fs?.PartCount == 2, fs?.Format());
+var fsm = DualChannels.Merge(fs, out var why);
+D("FS8205A merges", fsm != null, why);
+D("FS8205A merged map", fsm?.Format() == "D=2,5;G1=6;G2=4;S1=1;S2=3", fsm?.Format());
+var fsp = DualChannels.Plan(Mosfet(), fsm, out why);
+D("FS8205A plan", fsp != null, why);
+if (fsp != null) {
+  D("FS8205A dual", fsp.Dual && fsp.ChannelOffsets[1] == 600, string.Join(",", fsp.ChannelOffsets));
+  D("FS8205A pins", string.Join(" ", fsp.Pins.Select(x => x.Name).OrderBy(x => x)) == "D G1 G2 S1 S2");
+  D("FS8205A pads", Pads(fsp, "D") == "2,5" && Pads(fsp, "G1") == "6" && Pads(fsp, "G2") == "4" && Pads(fsp, "S1") == "1" && Pads(fsp, "S2") == "3");
+  D("FS8205A channel 2 offset", fsp.Pins.Single(x => x.Name == "G2").Dx == 600 && fsp.Pins.Single(x => x.Name == "G1").Dx == 0);
+  D("FS8205A stub+join", fsp.Lines.Count == 2 && fsp.Lines[1].Y1 == 200 && fsp.Lines[1].X1 == 300 && fsp.Lines[1].X2 == 900,
+    string.Join(" ", fsp.Lines.Select(l => $"({l.X1},{l.Y1})-({l.X2},{l.Y2})")));
+  D("FS8205A every pad once", fsp.Pins.SelectMany(x => x.Pads).OrderBy(x => x).SequenceEqual(new[] { "1", "2", "3", "4", "5", "6" }));
+}
+// SI4909DY-style dual with nothing shared: S1=1 G1=2 S2=3 G2=4 D2=5,6 D1=7,8.
+var si = PinAssigner.Build(PartClassifier.Name(Mos("2 P-Channel")), new List<SymbolData> { Sym("1=S1 2=G1 3=S2 4=G2 5=D2 6=D2 7=D1 8=D1") }, Fp("1,2,3,4,5,6,7,8")).Assignment;
+var sim = DualChannels.Merge(si, out why);
+D("SI4909 merges", sim?.Format() == "D1=7,8;D2=5,6;G1=2;G2=4;S1=1;S2=3", sim?.Format() ?? why);
+var sip = DualChannels.Plan(Mosfet(), sim, out why);
+D("SI4909 plan, no lines", sip != null && sip.Lines.Count == 0 && sip.Pins.Count == 6, why);
+// Sub-part EasyEDA symbol (APM4953): same result as a flat one.
+var apm = PinAssigner.Build(PartClassifier.Name(Mos("2 P-Channel")), new List<SymbolData> { Sym("1=S 2=G 7=D 8=D"), Sym("3=S 4=G 5=D 6=D") }, Fp("1,2,3,4,5,6,7,8")).Assignment;
+D("APM4953 merges", DualChannels.Merge(apm, out why)?.Format() == "D1=7,8;D2=5,6;G1=2;G2=4;S1=1;S2=3", why);
+// SAFETY: half bridge, S1 and D2 share pad 3 -> one pad on two pins: refused.
+var hb = PinAssigner.Build(PartClassifier.Name(Mos("2 N-Channel")), new List<SymbolData> { Sym("1=D1 2=G1 3=S1/D2 4=G2 5=S2") }, Fp("1,2,3,4,5")).Assignment;
+D("SAFETY half bridge not merged", hb == null || DualChannels.Merge(hb, out why) == null, hb?.Format());
+// SAFETY: channels share some but not all drain pads.
+var part = PinAssignment.Parse("1:G=1;1:S=2;1:D=5,6;2:G=3;2:S=4;2:D=6,7");
+D("SAFETY partial share refused", DualChannels.Merge(part, out why) == null && why.Contains("some but not all"), why);
+// SAFETY: same pad for two pins after merging (G of ch1 = S of ch2).
+var cross = PinAssignment.Parse("1:G=1;1:S=2;1:D=5;2:G=3;2:S=1;2:D=6");
+D("SAFETY cross-channel shared pad refused", DualChannels.Merge(cross, out why) == null, why);
+// SAFETY: single-part map never merged.
+D("SAFETY single not merged", DualChannels.Merge(PinAssignment.Parse("G=1;S=2;D=3"), out why) == null);
+// SAFETY: shared pin pointing sideways is refused (the joining line would cross the symbol).
+D("SAFETY sideways shared pin", DualChannels.Plan(Mosfet(dAngle: 0), fsm, out why) == null && why.Contains("up or down"), why);
+// SAFETY: join line touching another pin end (gate pointing up to the drain's height).
+var touching = Mosfet(gAngle: 90); touching.Pins[0].Y = 100; touching.Pins[0].X = 300 - 600 + 600; touching.Pins[0].Length = 100;
+touching.Pins[0].Y = 0;  // gate ends at y=100, below the join at y=200
+D("gate end below join is fine", DualChannels.Plan(touching, fsm, out why) != null, why);
+touching.Pins[0].Y = 100;
+touching.Pins[0].X = 500;  // gate end at (500,200), under the join line
+D("SAFETY join touching gate refused", DualChannels.Plan(touching, fsm, out why) == null && why.Contains("touch"), why);
+// Single-part template use is unchanged.
+var one = DualChannels.Plan(Mosfet(), PinAssignment.Parse("G=4;S=1,2,3;D=5,6"), out why);
+D("single plan", one != null && !one.Dual && one.Pins.Count == 3 && Pads(one, "S") == "1,2,3" && one.Lines.Count == 0, why);
+D("SAFETY template/map mismatch", DualChannels.Plan(Mosfet(), PinAssignment.Parse("A=1;K=2"), out why) == null, why);
+var dupTpl = Mosfet(); dupTpl.Pins.Add(new TplPin { Name = "g", X = 0, Y = 0, Length = 10 });
+D("SAFETY duplicate template pin", DualChannels.Plan(dupTpl, fsm, out why) == null, why);
+D("SAFETY two-part map not planned", DualChannels.Plan(Mosfet(), fs, out why) == null, why);
+var tall = Mosfet(); var mark = new TplPoly(); mark.Points.Add((150, 150)); mark.Points.Add((160, 250)); tall.Shapes.Add(mark);
+D("SAFETY graphics above shared drain end", DualChannels.Plan(tall, fsm, out why) == null && why.Contains("highest"), why);
+var both = DualChannels.Merge(PinAssignment.Parse("1:G=1;1:S=3;1:D=4;2:G=2;2:S=3;2:D=4"), out why);
+D("common drain and source merge", both?.Format() == "D=4;G1=1;G2=2;S=3", both?.Format() ?? why);
+var bothPlan = DualChannels.Plan(Mosfet(), both, out why);
+D("common drain and source plan", bothPlan != null && bothPlan.Lines.Count == 4 && bothPlan.Pins.Count == 4, why);
+Console.WriteLine($"dual MOSFET checks: {(dualFailures == 0 ? "all passed" : dualFailures + " FAILED")}");
