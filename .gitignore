@@ -58,3 +58,6 @@ TestResult.xml
 nunit-*.xml
 # Build output
 dist/
+
+# written by the unit tests on Linux
+import-errors.log
