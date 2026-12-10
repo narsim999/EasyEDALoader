@@ -177,12 +177,20 @@ namespace JLCeebs {
 
     /// <summary>Reads one component of the plugin's schematic library for the preview.</summary>
     private static LibrarySymbol ReadSymbol(Settings settings, string libReference) {
-      var component = AltiumApi.GlobalVars.SCHServer.LoadComponentFromLibrary(libReference, settings.SchLibPath);
+      // The open library (with any unsaved edits) when it is open, else the file.
+      var server = AltiumApi.GlobalVars.SCHServer;
+      var open = server.GetSchDocumentByPath(settings.SchLibPath) as ISch_Lib;
+      var component = open?.GetState_SchComponentByLibRef(libReference) ??
+                      server.LoadComponentFromLibrary(libReference, settings.SchLibPath);
       if (component == null) {
+        Log.Info($"Preview: {libReference} is not in {settings.SchLibName}.");
         return null;
       }
+      var model = TemplateReader.Read(component);
+      Log.Info($"Preview: read {libReference} ({(open != null ? "open library" : "file")}): {model.Pins.Count} pins, " +
+               $"{model.Shapes.Count} shapes{(model.Unsupported != null ? ", has a " + model.Unsupported : "")}.");
       return new LibrarySymbol {
-        Model = TemplateReader.Read(component),
+        Model = model,
         Template = component.GetState_SchParameterByName(SymbolTemplates.TemplateParameter)?.GetState_Text(),
         PinMap = component.GetState_SchParameterByName(SymbolTemplates.PinMapParameter)?.GetState_Text(),
         PartCount = Math.Max(1, component.GetState_PartCountNoPart0()),
@@ -204,9 +212,38 @@ namespace JLCeebs {
         ShowMessage($"{libReference} is not in {settings.SchLibName}.", MessageBoxIcon.Warning);
         return;
       }
-      schLib.SetState_Current_SchComponent(component);
-      schLib.GraphicallyInvalidate();
-      Log.Info($"Opened {libReference} in {settings.SchLibName} for editing.");
+      // Setting the current component through the API changes the drawing but not the SCH Library
+      // panel (and its model list), which would then show another part. So the panel's own
+      // "first" and "next component" commands are used, and the result is read back.
+      var view = client.GetCurrentView();
+      int count = LibraryComponentCount(schLib);
+      string p = "";
+      DXP.Utils.MessageRouterSendCommandToModule("SCH:FirstComponentLibraryEditor", ref p, view);
+      for (int i = 0; i <= count; ++i) {
+        if (string.Equals(schLib.GetState_Current_SchComponent()?.GetState_LibReference(), libReference, StringComparison.Ordinal)) {
+          Log.Info($"Opened {libReference} in {settings.SchLibName} for editing.");
+          return;
+        }
+        p = "";
+        DXP.Utils.MessageRouterSendCommandToModule("SCH:NextComponentLibraryEditor", ref p, view);
+      }
+      Log.Warn($"Could not select {libReference} in the SCH Library panel.");
+      ShowMessage($"{settings.SchLibName} is open, but {libReference} could not be selected automatically. " +
+                  "Find it in the SCH Library panel (type its name in the panel's search box).", MessageBoxIcon.Information);
+    }
+
+    private static int LibraryComponentCount(ISch_Lib schLib) {
+      int count = 0;
+      var iterator = schLib.SchLibIterator_Create();
+      try {
+        iterator.AddFilter_ObjectSet(new TObjectSet(new[] { TObjectId.eSchComponent }));
+        for (var obj = iterator.FirstSchObject(); obj != null; obj = iterator.NextSchObject()) {
+          count++;
+        }
+      } finally {
+        schLib.SchIterator_Destroy(ref iterator);
+      }
+      return count;
     }
 
     private static bool IsSheet(ISch_Document document) =>

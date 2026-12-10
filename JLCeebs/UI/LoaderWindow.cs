@@ -1224,6 +1224,8 @@ namespace JLCeebs {
         if (row.LibraryName != null) {
           var part = Symbol(row.LibraryName);
           if (part?.Model == null || part.Model.Pins.Count == 0) {
+            Log.Info($"Preview: {row.LibraryName} could not be read from the library " +
+                     $"({(part == null ? "not found" : part.Model == null ? "no model" : "no pins")}).");
             return;
           }
           if (part.Model.Unsupported != null) {
@@ -1289,7 +1291,7 @@ namespace JLCeebs {
                              (why != null ? $" (not one symbol: {why})" : "") + ". Numbers are pads.";
         }
       } catch (Exception ex) {
-        Log.Debug($"Template preview failed for {row.Lcsc}: {ex.Message}");
+        Log.Warn($"Template preview failed for {row.Lcsc}: {ex}");
       }
     }
 
@@ -1301,7 +1303,7 @@ namespace JLCeebs {
         try {
           symbol = _readSymbol(libReference);
         } catch (Exception ex) {
-          Log.Debug($"Could not read {libReference} from the library: {ex.Message}");
+          Log.Warn($"Could not read {libReference} from the library: {ex}");
           symbol = null;
         }
         _symbols[libReference] = symbol;

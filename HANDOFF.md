@@ -1,4 +1,4 @@
-# JLCeebs handoff (11 Dec 2026, overnight update)
+# JLCeebs handoff (11 Dec 2026, 00:45 update)
 
 Branch `jlc-workflow` (not merged to `main`). Plugin source is in `JLCeebs/`, installer in
 `Installer/`, tests in `Tests/`. User rule: anything that cannot be guaranteed correct must not
@@ -16,6 +16,38 @@ be in the program; a wrong symbol/footprint link can short a whole PCB.
 - Determinism pass started with .NET analyzers (`-p:EnableNETAnalyzers=true -p:AnalysisLevel=latest
   -p:AnalysisMode=All`). Done: fixed tie-break in `PassiveSwap.Best` (LCSC code), invariant
   integer parse in `BomFile`. Parsing/formatting of values already uses InvariantCulture.
+
+## Session 11 Dec 00:15-00:45: dual MOSFETs as one symbol, preview, Edit symbol (all live-tested)
+- Dual MOSFETs: `Symbols/TemplateModel.cs` (`DualChannels.Merge` / `Plan`, pure, unit tested in
+  Tests/PinTests) turns parts A/B into ONE part: the template twice side by side, pins G1 D1 S1 G2
+  D2 S2. A pin with exactly the same pads in both channels (FS8205A drain 2,5) appears once (named
+  "D"); channel 2 draws it as a line, joined to channel 1's pin end by a line. Refused (kept as
+  parts A/B, with a note) when: channels share only some pads of a pin; a pad would belong to two
+  pins; the shared pin points sideways; the shared pin end is not the highest/lowest point of the
+  template; the joining line would touch any other pin end. Setting `SingleSymbolDuals` (default
+  true). Stored pin map e.g. "D=2,5;G1=6;G2=4;S1=1;S2=3"; TemplateVerifier reads it back as usual.
+  Existing two-part parts stay two-part (Apply Symbol Templates does not convert them).
+  LIVE: FS8205A (C2830320) and SI4909DY (C222523) deleted (user OK) and re-imported: both
+  "template verified"; verify.py OK for C2830320 (SI4909DY has no reference data; checked by hand
+  against the Vishay pinout 1 S1, 2 G1, 3 S2, 4 G2, 5-6 D2, 7-8 D1); placed on the copy as ONE
+  part (Q10), annotated, Update PCB: PCB pads 2 and 5 on NetQ10_2, others unconnected; Apply Symbol
+  Templates on the whole library: 25 parts updated and verified, verify.py 0 failed.
+- Template reading (`Symbols/TemplateReader.cs`): only pins and drawing primitives are read (a
+  component's parameters/models throw "Interface not supported" on GetState_OwnerPartId). Apply
+  now goes through the plan for every one-part template; a read failure is refused before
+  anything changes.
+- Loader preview: labelled "Image:", "Schematic symbol:", "Footprint:", the photo takes most of the
+  height. The symbol shown is: for a library part, the part itself as stored (pins labelled with
+  their pads); for a new part, the user's template laid out by the same plan code as the import;
+  EasyEDA's drawing (with the reason underneath) when the template has a primitive the preview
+  cannot draw (bezier, image, pie, text frame, note) or the plan refuses.
+- "Edit symbol…" button (preview header) and right-click "Edit symbol in the schematic library":
+  close the loader and open EasyEDAPlus.SchLib on that part. Setting the current component through
+  the API only changes the drawing, not the SCH Library panel or its model list (they showed
+  another part); so the panel's own First/Next component commands are used until the current
+  component is the part (read back; otherwise a message). LIVE: panel, model list and drawing all
+  showed the chosen part (AO3400A, SI4909DY).
+- Libraries backed up first: Documents\AltiumEEPlus\backup-before-duals.
 
 ## Overnight session, 10-11 Dec (all committed and pushed; DLL in Extensions\JLCeebs)
 - Check window laid out as tables: totals row (Parts | Extended loading fees | Total | Per board),

@@ -6,6 +6,12 @@ using SCH;
 namespace JLCeebs {
   /// <summary>Reads a symbol template from Altium into a plain <see cref="TemplateModel"/> (mils, Y up).</summary>
   internal static class TemplateReader {
+    private static readonly HashSet<TObjectId> Drawn = new HashSet<TObjectId> {
+      TObjectId.ePin, TObjectId.eLine, TObjectId.ePolyline, TObjectId.ePolygon, TObjectId.eRectangle,
+      TObjectId.eRoundRectangle, TObjectId.eArc, TObjectId.eEllipticalArc, TObjectId.eEllipse, TObjectId.eLabel,
+      TObjectId.eBezier, TObjectId.eImage, TObjectId.ePie, TObjectId.eTextFrame, TObjectId.eNote,
+    };
+
     public static TemplateModel Read(ISch_Component template) {
       var model = new TemplateModel();
       double perMil = AltiumApi.MilsToCoord(1);
@@ -13,7 +19,12 @@ namespace JLCeebs {
 
       foreach (var child in SymbolTemplates.Children(template)) {
         var kind = child.GetState_ObjectId();
-        if (child is ISch_GraphicalObject g && g.GetState_OwnerPartId() > 1) {
+        // Parameters and models are children too; only pins and drawing primitives are read.
+        // (Altium's wrappers claim every interface, so the kind is checked, never "is".)
+        if (!Drawn.Contains(kind)) {
+          continue;
+        }
+        if (((ISch_GraphicalObject)child).GetState_OwnerPartId() > 1) {
           continue;  // only part 1 (and part 0, common to all parts) is used
         }
         switch (kind) {

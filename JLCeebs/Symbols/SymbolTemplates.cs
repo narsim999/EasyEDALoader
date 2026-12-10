@@ -91,7 +91,14 @@ namespace JLCeebs {
       }
       // One part: the template once, or (dual MOSFET) twice side by side. The layout is worked out
       // and checked before anything changes.
-      var plan = PlanFor(template, assignment, out string problem);
+      SymbolPlan plan;
+      string problem;
+      try {
+        plan = PlanFor(template, assignment, out problem);
+      } catch (Exception ex) when (ex is not InvalidOperationException) {
+        // Nothing has changed yet: refuse like a template that does not fit.
+        throw new InvalidOperationException($"template {template.GetState_LibReference()}: could not be read ({ex.Message})");
+      }
       if (plan == null) {
         throw new InvalidOperationException($"template {template.GetState_LibReference()}: {problem}");
       }

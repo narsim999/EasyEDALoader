@@ -375,7 +375,15 @@ namespace JLCeebs {
       if (assignment.PartCount == 2 && singleSymbolDuals) {
         // Both channels in one symbol, when that is safe; otherwise parts A and B as before.
         var merged = DualChannels.Merge(assignment, out string why);
-        if (merged != null && SymbolTemplates.PlanFor(template, merged, out why) != null) {
+        SymbolPlan plan = null;
+        if (merged != null) {
+          try {
+            plan = SymbolTemplates.PlanFor(template, merged, out why);
+          } catch (Exception ex) {
+            why = $"the template could not be read ({ex.Message})";
+          }
+        }
+        if (plan != null) {
           assignment = merged;
         } else {
           summary.Notes.Add($"{lcsc}: drawn as two parts, not one symbol ({why})");
