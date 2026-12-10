@@ -35,18 +35,40 @@ namespace JLCeebs {
     public static SimpleButton Button(string text, double width) =>
         new SimpleButton { Content = text, Width = width, Height = ButtonHeight };
 
-    /// <summary>The window's main action, in the accent colour.</summary>
-    public static SimpleButton PrimaryButton(string text, double width) =>
-        new SimpleButton {
-          Content = text,
-          Width = width,
-          Height = ButtonHeight,
-          Background = Accent,
-          BorderBrush = Accent,
-          Foreground = Brushes.White,
-          FontWeight = FontWeights.SemiBold,
-          Tag = KeepColour,
-        };
+    private static readonly Brush AccentHover = Frozen(Color.FromRgb(0x2E, 0x86, 0xFA));
+
+    /// <summary>
+    /// The window's main action, in the accent colour. Altium's button theme ignores Background,
+    /// so these buttons draw themselves: a rounded accent block, lighter under the mouse, faded
+    /// when disabled. Clicks, IsEnabled and Content work as on any other button.
+    /// </summary>
+    public static SimpleButton PrimaryButton(string text, double width) {
+      var border = new FrameworkElementFactory(typeof(Border)) { Name = "Block" };
+      border.SetValue(Border.BackgroundProperty, Accent);
+      border.SetValue(Border.CornerRadiusProperty, new CornerRadius(3));
+      var content = new FrameworkElementFactory(typeof(ContentPresenter));
+      content.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+      content.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+      content.SetValue(System.Windows.Documents.TextElement.ForegroundProperty, Brushes.White);
+      border.AppendChild(content);
+      var template = new ControlTemplate(typeof(SimpleButton)) { VisualTree = border };
+      var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+      hover.Setters.Add(new Setter(Border.BackgroundProperty, AccentHover, "Block"));
+      template.Triggers.Add(hover);
+      var disabled = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
+      disabled.Setters.Add(new Setter(UIElement.OpacityProperty, 0.4, "Block"));
+      template.Triggers.Add(disabled);
+      return new SimpleButton {
+        Content = text,
+        Width = width,
+        Height = ButtonHeight,
+        Template = template,
+        Foreground = Brushes.White,
+        FontWeight = FontWeights.SemiBold,
+        Cursor = System.Windows.Input.Cursors.Hand,
+        Tag = KeepColour,
+      };
+    }
 
     /// <summary>A section title with a short accent bar on its left.</summary>
     public static Border SectionTitle(string text, Thickness margin) =>

@@ -2,3 +2,7 @@
 [2026-12-11 06:28:36] INFO Copied /tmp/jlceebs-migration-3c79e506204a4f0c93ca509e61440db8/AltiumEEPlus to /tmp/jlceebs-migration-3c79e506204a4f0c93ca509e61440db8/JLCeebs. The old folder was not changed.
 [2026-12-11 06:28:36] WARNING Only one of EasyEDAPlus.SchLib and EasyEDAPlus.PcbLib is in the old folder: the libraries are left where they are.
 [2026-12-11 06:28:36] INFO Copied /tmp/jlceebs-migration-93c1e59ccddb4e5e8d6e05f70ba4a9d9/AltiumEEPlus to /tmp/jlceebs-migration-93c1e59ccddb4e5e8d6e05f70ba4a9d9/JLCeebs; left in the old folder: EasyEDAPlus.SchLib. The old folder was not changed.
+[2026-12-11 08:01:58] INFO Copied /tmp/jlceebs-migration-b83dd26e70524b4081284509c87f4a10/AltiumEEPlus to /tmp/jlceebs-migration-b83dd26e70524b4081284509c87f4a10/JLCeebs (EasyEDAPlus.SchLib → JLCeebs.SchLib, EasyEDAPlus.PcbLib → JLCeebs.PcbLib); left in the old folder: settings.before-polygon.json, History/. The old folder was not changed.
+[2026-12-11 08:01:58] INFO Copied /tmp/jlceebs-migration-e55a9a21668a4e9a9468371ba5367bb5/AltiumEEPlus to /tmp/jlceebs-migration-e55a9a21668a4e9a9468371ba5367bb5/JLCeebs. The old folder was not changed.
+[2026-12-11 08:01:58] WARNING Only one of EasyEDAPlus.SchLib and EasyEDAPlus.PcbLib is in the old folder: the libraries are left where they are.
+[2026-12-11 08:01:58] INFO Copied /tmp/jlceebs-migration-c8a022e20b75495094c03b73cd6824b2/AltiumEEPlus to /tmp/jlceebs-migration-c8a022e20b75495094c03b73cd6824b2/JLCeebs; left in the old folder: EasyEDAPlus.SchLib. The old folder was not changed.
