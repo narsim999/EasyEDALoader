@@ -147,6 +147,8 @@ namespace JLCeebs {
     private readonly CanvasZoomPanHelper _footprintZoom;
     private EeFootprint3dModel _currentModel;
     private readonly Func<string, LibrarySymbol> _readSymbol;
+    private DXTabControl _tabs;
+    private readonly List<(DependencyObject, DependencyProperty)> _tabAccents = new List<(DependencyObject, DependencyProperty)>();
     private readonly Dictionary<string, LibrarySymbol> _symbols = new Dictionary<string, LibrarySymbol>(StringComparer.OrdinalIgnoreCase);
     private readonly SimpleButton _editSymbol = Button("Edit symbol…", 95);
     private readonly TextBlock _symbolNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.7, Margin = new Thickness(0, 2, 0, 0) };
@@ -228,6 +230,7 @@ namespace JLCeebs {
       RestoreFilters();
       Loaded += (s, e) => {
         ApplyAltiumTheme(this);
+        AccentTabs(_tabs, _tabAccents);
         _keywordBox.Focus();
       };
     }
@@ -254,7 +257,10 @@ namespace JLCeebs {
       tabs.Items.Add(browseTab);
       var libraryTab = new DXTabItem { Header = "My Library", Content = BuildLibraryPanel() };
       tabs.Items.Add(libraryTab);
+      _tabs = tabs;
       tabs.SelectionChanged += async (s, e) => {
+        // The theme redraws the tabs after the change; recolour once it has.
+        _ = Dispatcher.BeginInvoke(new Action(() => AccentTabs(tabs, _tabAccents)), DispatcherPriority.Loaded);
         SetLibraryMode(tabs.SelectedItem == libraryTab);
         if (tabs.SelectedItem == browseTab) {
           await LoadCategoriesAsync();

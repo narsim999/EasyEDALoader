@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
@@ -79,6 +80,43 @@ namespace JLCeebs {
           Margin = margin,
           Child = new TextBlock { Text = text, FontWeight = FontWeights.SemiBold },
         };
+
+    /// <summary>
+    /// Altium's theme draws the selected tab's line in its orange (#F78A09) and offers no setting
+    /// for it. This replaces that orange with the accent inside <paramref name="root"/> only.
+    /// Values set by an earlier call are cleared first (listed in <paramref name="changed"/>), so
+    /// a tab that is no longer selected goes back to what the theme draws for it.
+    /// </summary>
+    public static void AccentTabs(DependencyObject root, List<(DependencyObject Element, DependencyProperty Property)> changed) {
+      foreach (var (element, property) in changed) {
+        element.ClearValue(property);
+      }
+      changed.Clear();
+      Recolour(root, changed);
+    }
+
+    private static readonly DependencyProperty[] BrushProperties = {
+      Border.BackgroundProperty, Border.BorderBrushProperty, System.Windows.Shapes.Shape.FillProperty,
+      System.Windows.Shapes.Shape.StrokeProperty, Panel.BackgroundProperty, Control.BackgroundProperty,
+      Control.BorderBrushProperty,
+    };
+
+    private static void Recolour(DependencyObject parent, List<(DependencyObject, DependencyProperty)> changed) {
+      int count = VisualTreeHelper.GetChildrenCount(parent);
+      for (int i = 0; i < count; ++i) {
+        var child = VisualTreeHelper.GetChild(parent, i);
+        foreach (var property in BrushProperties) {
+          if (property.OwnerType.IsInstanceOfType(child) && child.GetValue(property) is SolidColorBrush brush && IsThemeOrange(brush.Color)) {
+            child.SetValue(property, Accent);
+            changed.Add((child, property));
+          }
+        }
+        Recolour(child, changed);
+      }
+    }
+
+    private static bool IsThemeOrange(Color c) =>
+        Math.Abs(c.R - 0xF7) <= 12 && Math.Abs(c.G - 0x8A) <= 16 && Math.Abs(c.B - 0x09) <= 24;
 
     public static Brush Frozen(Color color) {
       var brush = new SolidColorBrush(color);
