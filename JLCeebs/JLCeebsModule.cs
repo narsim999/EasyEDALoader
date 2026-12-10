@@ -123,24 +123,44 @@ namespace JLCeebs {
     /// </summary>
     private static void EnsureInstalled(Settings settings) {
       try {
-        var workspace = AltiumApi.GlobalVars.Workspace;
-        var installed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        for (int i = 0; i < (workspace?.DM_InstalledLibraryCount() ?? 0); ++i) {
-          string path = workspace.DM_InstalledLibraries(i)?.DM_FullPath();
-          if (!string.IsNullOrEmpty(path)) {
-            installed.Add(System.IO.Path.GetFullPath(path));
-          }
-        }
         var manager = EDP.Utils.LoadIntegratedLibraryManager();
+        var installed = InstalledLibraries(manager);
         foreach (string path in new[] { settings.SchLibPath, settings.PcbLibPath }) {
-          if (System.IO.File.Exists(path) && !installed.Contains(System.IO.Path.GetFullPath(path))) {
-            manager?.InstallLibrary(path);
+          if (!System.IO.File.Exists(path) || installed.Contains(System.IO.Path.GetFullPath(path))) {
+            continue;
+          }
+          manager?.InstallLibrary(path);
+          // Read the list back: only say it is installed when Altium lists it.
+          if (InstalledLibraries(manager).Contains(System.IO.Path.GetFullPath(path))) {
             Log.Info($"Installed {path} in Altium's libraries.");
+          } else {
+            Log.Warn($"Asked Altium to install {path}, but it is not in Altium's installed libraries afterwards.");
           }
         }
       } catch (Exception ex) {
         Log.Warn($"Could not install the plugin's libraries in Altium ({ex.Message}).");
       }
+    }
+
+    /// <summary>
+    /// Full paths of Altium's installed libraries, from the library manager and the workspace
+    /// (the workspace list alone does not always include libraries installed in this session).
+    /// </summary>
+    private static HashSet<string> InstalledLibraries(IIntegratedLibraryManager manager) {
+      var installed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+      void Add(string path) {
+        if (!string.IsNullOrEmpty(path)) {
+          installed.Add(System.IO.Path.GetFullPath(path));
+        }
+      }
+      for (int i = 0; i < (manager?.InstalledLibraryCount() ?? 0); ++i) {
+        Add(manager.InstalledLibraryPath(i));
+      }
+      var workspace = AltiumApi.GlobalVars.Workspace;
+      for (int i = 0; i < (workspace?.DM_InstalledLibraryCount() ?? 0); ++i) {
+        Add(workspace.DM_InstalledLibraries(i)?.DM_FullPath());
+      }
+      return installed;
     }
 
     private static bool IsSheet(ISch_Document document) =>
