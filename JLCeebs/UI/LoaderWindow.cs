@@ -131,7 +131,7 @@ namespace JLCeebs {
     private readonly CheckEdit _closeDocs = new CheckEdit { Content = "Close libraries after adding", Margin = new Thickness(0, 0, 16, 0) };
     private readonly CheckEdit _place = new CheckEdit { Content = "Place in schematic" };
     private readonly SimpleButton _saveModel = Button("Save 3D model…", 110);
-    private readonly SimpleButton _add = Button("Add to library", 120);
+    private readonly SimpleButton _add = PrimaryButton("Add to library", 130);
     private readonly SimpleButton _cancel = Button("Cancel", 80);
     private readonly List<SimpleButton> _searchButtons = new List<SimpleButton>();
     private readonly Image _thumbnail = new Image {
@@ -323,7 +323,7 @@ namespace JLCeebs {
       Grid.SetRow(_importNote, 1);
       preview.Children.Add(_importNote);
       void Section(string text, int row) {
-        var label = new TextBlock { Text = text, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, row == 2 ? 0 : 8, 0, 3) };
+        var label = SectionTitle(text, new Thickness(0, row == 2 ? 2 : 12, 0, 6));
         Grid.SetRow(label, row);
         preview.Children.Add(label);
       }
@@ -340,10 +340,12 @@ namespace JLCeebs {
       Grid.SetRow(_footprintView, 8);
       preview.Children.Add(_footprintView);
 
+      _symbolNote.TextAlignment = TextAlignment.Center;
+      _symbolNote.Margin = new Thickness(0, 4, 0, 0);
       var previewBorder = new Border {
         BorderThickness = new Thickness(1, 0, 0, 0),
-        BorderBrush = SystemColors.ControlDarkBrush,
-        Padding = new Thickness(10, 0, 0, 0),
+        BorderBrush = Rule,
+        Padding = new Thickness(12, 0, 0, 0),
         Child = preview,
       };
       Grid.SetColumn(previewBorder, 1);
@@ -464,6 +466,7 @@ namespace JLCeebs {
         EditorShowMode = DevExpress.Xpf.Core.EditorShowMode.MouseDown,
       };
 
+      // Headers centred; short values centred; long text (names, descriptions) left-aligned.
       GridColumn Column(string field, string header, double width, BaseEditSettings settings = null) {
         var column = new GridColumn {
           FieldName = field,
@@ -471,6 +474,7 @@ namespace JLCeebs {
           Width = new GridColumnWidth(width),
           ReadOnly = true,
           EditSettings = settings,
+          HorizontalHeaderContentAlignment = HorizontalAlignment.Center,
         };
         _grid.Columns.Add(column);
         return column;
@@ -487,16 +491,18 @@ namespace JLCeebs {
       photo.AllowSorting = DefaultBoolean.False;
       photo.ToolTip = "Click a photo to enlarge it";
       _libraryColumn = Column(nameof(ResultRow.LibraryName), "Library part", 230);
-      Column(nameof(ResultRow.Lcsc), "LCSC", 80);
+      TextEditSettings Centred(string format = null) =>
+          new TextEditSettings { DisplayFormat = format, HorizontalContentAlignment = EditSettingsHorizontalAlignment.Center };
+      Column(nameof(ResultRow.Lcsc), "LCSC", 84, Centred());
       Column(nameof(ResultRow.Mpn), "MPN", 150);
-      _valueColumn = Column(nameof(ResultRow.Value), "Value", 75);
-      _toleranceColumn = Column(nameof(ResultRow.Tolerance), "Tol.", 55);
-      _ratingColumn = Column(nameof(ResultRow.Rating), "Rating", 75);
-      _gradeColumn = Column(nameof(ResultRow.Grade), "Grade", 90);
-      Column(nameof(ResultRow.Package), "Package", 90);
-      Column(nameof(ResultRow.Stock), "Stock", 80, new TextEditSettings { DisplayFormat = "N0", HorizontalContentAlignment = EditSettingsHorizontalAlignment.Right });
-      Column(nameof(ResultRow.UnitPrice), "Price", 70, new TextEditSettings { DisplayFormat = "$0.0000", HorizontalContentAlignment = EditSettingsHorizontalAlignment.Right });
-      Column(nameof(ResultRow.PartClass), "Class", 70);
+      _valueColumn = Column(nameof(ResultRow.Value), "Value", 75, Centred());
+      _toleranceColumn = Column(nameof(ResultRow.Tolerance), "Tol.", 55, Centred());
+      _ratingColumn = Column(nameof(ResultRow.Rating), "Rating", 75, Centred());
+      _gradeColumn = Column(nameof(ResultRow.Grade), "Grade", 90, Centred());
+      Column(nameof(ResultRow.Package), "Package", 90, Centred());
+      Column(nameof(ResultRow.Stock), "Stock", 80, Centred("N0"));
+      Column(nameof(ResultRow.UnitPrice), "Price", 72, Centred("$0.0000"));
+      Column(nameof(ResultRow.PartClass), "Class", 72, Centred());
       _importColumn = Column(nameof(ResultRow.ImportNote), "Will add as", 190);
       Column(nameof(ResultRow.Manufacturer), "Manufacturer", 130);
       Column(nameof(ResultRow.Category), "Category", 150);
@@ -1598,7 +1604,7 @@ namespace JLCeebs {
     }
 
     private SimpleButton SearchButton(Func<CancellationToken, Task<SearchOutcome>> search) {
-      var button = Button("Search", 80);
+      var button = PrimaryButton("Search", 84);
       button.Click += async (s, e) => await RunSearchAsync(search);
       _searchButtons.Add(button);
       return button;

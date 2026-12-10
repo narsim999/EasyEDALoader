@@ -43,7 +43,7 @@ namespace JLCeebs {
 
       var root = new DockPanel { Margin = new Thickness(14) };
       var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-      var ok = Button($"Replace {parts} part(s)", 150);
+      var ok = PrimaryButton($"Replace {parts} part(s)", 160);
       var cancel = Button("Cancel", 80);
       ok.Margin = new Thickness(0, 0, 8, 0);
       ok.Click += (s, e) => {

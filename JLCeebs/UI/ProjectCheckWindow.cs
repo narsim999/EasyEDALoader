@@ -107,8 +107,8 @@ namespace JLCeebs {
     private readonly SimpleButton _refresh = Button("Refresh", 75);
     private readonly SimpleButton _find = Button("Find Basic replacements", 165);
     private readonly SimpleButton _replace = Button("Replace ticked…", 120);
-    private readonly SimpleButton _export = Button("Export JLCPCB files…", 140);
-    private readonly SimpleButton _quote = Button("Open JLCPCB quote", 130);
+    private readonly SimpleButton _export = PrimaryButton("Export JLCPCB files…", 150);
+    private readonly SimpleButton _quote = PrimaryButton("Open JLCPCB quote", 140);
     private readonly SimpleButton _close = Button("Close", 75);
 
     /// <summary>The confirmed replacements, set when the window closes with OK.</summary>
@@ -147,6 +147,7 @@ namespace JLCeebs {
 
     private UIElement BuildLayout() {
       var root = new Grid();
+      _refresh.Margin = new Thickness(0, 0, 12, 0);
       foreach (var height in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star),
                                      GridLength.Auto, GridLength.Auto, GridLength.Auto, GridLength.Auto }) {
         root.RowDefinitions.Add(new RowDefinition { Height = height });
@@ -155,10 +156,10 @@ namespace JLCeebs {
       var top = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 12, 12, 8) };
       top.Children.Add(Label("Boards"));
       top.Children.Add(_boards);
-      top.Children.Add(new Border { Width = 16 });
+      top.Children.Add(new Border { Width = 20 });
       top.Children.Add(Label("Extended part fee $"));
       top.Children.Add(_fee);
-      top.Children.Add(new Border { Width = 16 });
+      top.Children.Add(new Border { Width = 20 });
       top.Children.Add(_refresh);
       top.Children.Add(_status);
       Add(root, top, 0);
@@ -178,15 +179,15 @@ namespace JLCeebs {
       var options = new WrapPanel();
       foreach (var (label, control) in new (string, FrameworkElement)[] {
                  ("Layers", _layers), ("Thickness", _thickness), ("Finish", _finish), ("Delivery", _delivery) }) {
-        var pair = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 18, 4) };
+        var pair = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 20, 6) };
         pair.Children.Add(Label(label));
         pair.Children.Add(control);
         options.Children.Add(pair);
       }
-      _impedance.Margin = new Thickness(0, 0, 18, 4);
+      _impedance.Margin = new Thickness(0, 0, 20, 6);
       _impedance.VerticalAlignment = VerticalAlignment.Center;
       options.Children.Add(_impedance);
-      _quote.Margin = new Thickness(0, 0, 0, 4);
+      _quote.Margin = new Thickness(0, 0, 0, 6);
       options.Children.Add(_quote);
       var quote = new StackPanel();
       quote.Children.Add(options);
@@ -195,10 +196,11 @@ namespace JLCeebs {
                "of the parts are copied to the clipboard for it.",
         Opacity = 0.6,
         TextWrapping = TextWrapping.Wrap,
+        Margin = new Thickness(0, 2, 0, 0),
       });
       Add(root, Section("JLCPCB board quote", quote), 4);
 
-      var buttons = new DockPanel { Margin = new Thickness(12, 0, 12, 12), LastChildFill = false };
+      var buttons = new DockPanel { Margin = new Thickness(12, 2, 12, 12), LastChildFill = false };
       foreach (var button in new[] { _find, _replace, _export }) {
         button.Margin = new Thickness(0, 0, 8, 0);
         DockPanel.SetDock(button, Dock.Left);
@@ -214,42 +216,35 @@ namespace JLCeebs {
     // Cost tables
     // ---------------------------------------------------------------------------------------------
 
-    private static readonly System.Windows.Media.Brush Rule = Frozen(System.Windows.Media.Color.FromArgb(0x55, 0x80, 0x80, 0x80));
     private static readonly System.Windows.Media.Brush HeaderFill = Frozen(System.Windows.Media.Color.FromArgb(0x30, 0x80, 0x80, 0x80));
-    private static readonly System.Windows.Media.Brush Muted = Frozen(System.Windows.Media.Color.FromRgb(0xA8, 0xA8, 0xA8));
-    private static readonly System.Windows.Media.Brush Highlight = Frozen(System.Windows.Media.Color.FromArgb(0x55, 0x3A, 0x8E, 0xE6));
+    private static readonly System.Windows.Media.Brush Highlight = AccentTint;
 
-    private static System.Windows.Media.Brush Frozen(System.Windows.Media.Color color) {
-      var brush = new System.Windows.Media.SolidColorBrush(color);
-      brush.Freeze();
-      return brush;
-    }
-
-    /// <summary>A titled, outlined block.</summary>
+    /// <summary>A titled, outlined block with the accent bar on its title.</summary>
     private static UIElement Section(string title, UIElement content) {
       var panel = new StackPanel();
-      panel.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 6) });
+      panel.Children.Add(SectionTitle(title, new Thickness(0, 0, 0, 8)));
       panel.Children.Add(content);
       return new Border {
         BorderBrush = Rule,
         BorderThickness = new Thickness(1),
-        CornerRadius = new CornerRadius(3),
-        Padding = new Thickness(10, 8, 10, 8),
-        Margin = new Thickness(12, 0, 12, 8),
+        CornerRadius = new CornerRadius(4),
+        Padding = new Thickness(12, 10, 12, 10),
+        Margin = new Thickness(12, 0, 12, 10),
         Child = panel,
       };
     }
 
+    /// <summary>A table cell: text centred, headers semibold on a light fill.</summary>
     private static Border Cell(string text, bool header = false, bool right = true, bool strong = false,
                                System.Windows.Media.Brush fill = null) =>
         new Border {
           BorderBrush = Rule,
           BorderThickness = new Thickness(0, 0, 1, 1),
           Background = fill ?? (header ? HeaderFill : null),
-          Padding = new Thickness(6, 3, 6, 3),
+          Padding = new Thickness(10, 4, 10, 4),
           Child = new TextBlock {
             Text = text,
-            TextAlignment = right ? TextAlignment.Right : TextAlignment.Left,
+            TextAlignment = TextAlignment.Center,
             FontWeight = header || strong ? FontWeights.SemiBold : FontWeights.Normal,
           },
         };
@@ -362,6 +357,8 @@ namespace JLCeebs {
         AutoWidth = false,
         NavigationStyle = GridViewNavigationStyle.Row,
       };
+      // Headers centred; short values centred; long text (designator lists, part names, status)
+      // left-aligned so it reads from the start.
       void Column(string field, string header, double width, BaseEditSettings settings = null) =>
           _grid.Columns.Add(new GridColumn {
             FieldName = field,
@@ -369,18 +366,20 @@ namespace JLCeebs {
             Width = new GridColumnWidth(width),
             ReadOnly = true,
             EditSettings = settings,
+            HorizontalHeaderContentAlignment = HorizontalAlignment.Center,
           });
-      var right = EditSettingsHorizontalAlignment.Right;
-      Column(nameof(CheckRow.Replace), "Replace", 58, new CheckEditSettings());
+      TextEditSettings Centred(string format = null) =>
+          new TextEditSettings { DisplayFormat = format, HorizontalContentAlignment = EditSettingsHorizontalAlignment.Center };
+      Column(nameof(CheckRow.Replace), "Replace", 64, new CheckEditSettings());
       Column(nameof(CheckRow.Designators), "Designators", 150);
-      Column(nameof(CheckRow.PerBoard), "Qty", 40, new TextEditSettings { HorizontalContentAlignment = right });
-      Column(nameof(CheckRow.Lcsc), "LCSC", 80);
+      Column(nameof(CheckRow.PerBoard), "Qty", 44, Centred());
+      Column(nameof(CheckRow.Lcsc), "LCSC", 84, Centred());
       Column(nameof(CheckRow.Mpn), "MPN / comment", 150);
-      Column(nameof(CheckRow.PartClass), "Class", 70);
-      Column(nameof(CheckRow.Stock), "Stock", 85, new TextEditSettings { DisplayFormat = "N0", HorizontalContentAlignment = right });
-      Column(nameof(CheckRow.OrderQuantity), "Order", 60, new TextEditSettings { DisplayFormat = "N0", HorizontalContentAlignment = right });
-      Column(nameof(CheckRow.UnitPrice), "Unit $", 65, new TextEditSettings { DisplayFormat = "0.0000", HorizontalContentAlignment = right });
-      Column(nameof(CheckRow.Cost), "Cost $", 65, new TextEditSettings { DisplayFormat = "0.00", HorizontalContentAlignment = right });
+      Column(nameof(CheckRow.PartClass), "Class", 72, Centred());
+      Column(nameof(CheckRow.Stock), "Stock", 85, Centred("N0"));
+      Column(nameof(CheckRow.OrderQuantity), "Order", 60, Centred("N0"));
+      Column(nameof(CheckRow.UnitPrice), "Unit $", 68, Centred("0.0000"));
+      Column(nameof(CheckRow.Cost), "Cost $", 68, Centred("0.00"));
       Column(nameof(CheckRow.Status), "Status", 230);
       Column(nameof(CheckRow.Replacement), "Basic replacement", 300);
     }

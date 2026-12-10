@@ -12,8 +12,57 @@ namespace JLCeebs {
     public static TextBlock Label(string text) =>
         new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
 
+    /// <summary>
+    /// JLCPCB's blue (sampled from the buttons on jlcpcb.com's quote page), used sparingly for the
+    /// main action of each window, section titles and the selected column of a table.
+    /// </summary>
+    public static readonly Brush Accent = Frozen(Color.FromRgb(0x0A, 0x70, 0xF8));
+
+    /// <summary>The accent as a light tint, for highlighted cells.</summary>
+    public static readonly Brush AccentTint = Frozen(Color.FromArgb(0x48, 0x0A, 0x70, 0xF8));
+
+    /// <summary>Hairlines between table cells and around sections.</summary>
+    public static readonly Brush Rule = Frozen(Color.FromArgb(0x55, 0x80, 0x80, 0x80));
+
+    /// <summary>Secondary text (hints, notes).</summary>
+    public static readonly Brush Muted = Frozen(Color.FromRgb(0xA8, 0xA8, 0xA8));
+
+    /// <summary>Elements with this Tag keep their own text colour when the theme is applied.</summary>
+    public const string KeepColour = "jlceebs-keep-colour";
+
+    public const double ButtonHeight = 26;
+
     public static SimpleButton Button(string text, double width) =>
-        new SimpleButton { Content = text, Width = width, Height = 24 };
+        new SimpleButton { Content = text, Width = width, Height = ButtonHeight };
+
+    /// <summary>The window's main action, in the accent colour.</summary>
+    public static SimpleButton PrimaryButton(string text, double width) =>
+        new SimpleButton {
+          Content = text,
+          Width = width,
+          Height = ButtonHeight,
+          Background = Accent,
+          BorderBrush = Accent,
+          Foreground = Brushes.White,
+          FontWeight = FontWeights.SemiBold,
+          Tag = KeepColour,
+        };
+
+    /// <summary>A section title with a short accent bar on its left.</summary>
+    public static Border SectionTitle(string text, Thickness margin) =>
+        new Border {
+          BorderBrush = Accent,
+          BorderThickness = new Thickness(3, 0, 0, 0),
+          Padding = new Thickness(8, 1, 0, 1),
+          Margin = margin,
+          Child = new TextBlock { Text = text, FontWeight = FontWeights.SemiBold },
+        };
+
+    public static Brush Frozen(Color color) {
+      var brush = new SolidColorBrush(color);
+      brush.Freeze();
+      return brush;
+    }
 
     /// <summary>Opens an https link in the default browser; any other link is ignored.</summary>
     public static void OpenLink(string url) {
@@ -49,6 +98,9 @@ namespace JLCeebs {
       int count = VisualTreeHelper.GetChildrenCount(parent);
       for (int i = 0; i < count; ++i) {
         var child = VisualTreeHelper.GetChild(parent, i);
+        if (child is FrameworkElement { Tag: KeepColour }) {
+          continue;  // an accent button: white text on blue
+        }
         if (child is TextBlock text) {
           text.Foreground = brush;
         } else if (child is ContentControl content && child is not GridControl) {
