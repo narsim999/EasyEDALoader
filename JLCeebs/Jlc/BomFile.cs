@@ -101,7 +101,7 @@ namespace JLCeebs {
             string value = type == "inlineStr"
                 ? string.Concat(c.Descendants(ns + "t").Select(t => t.Value))
                 : (string)c.Element(ns + "v") ?? "";
-            if (type == "s" && int.TryParse(value, out int index) && index >= 0 && index < shared.Count) {
+            if (type == "s" && int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int index) && index >= 0 && index < shared.Count) {
               value = shared[index];
             }
             cells.Add(value);

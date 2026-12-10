@@ -165,6 +165,8 @@ namespace JLCeebs {
             .OrderByDescending(c => c.Part.IsBasic)
             .ThenByDescending(c => c.Part.Stock)
             .ThenBy(c => c.Part.UnitPrice ?? double.MaxValue)
+            // A last, fixed tie-break, so the choice never depends on the order JLCPCB lists parts in.
+            .ThenBy(c => c.Part.LcscCode, StringComparer.Ordinal)
             .FirstOrDefault();
 
     // ---------------------------------------------------------------------------------------------
