@@ -78,10 +78,37 @@ namespace EasyEDA_Loader {
       }
       ReportProblems(summary);
 
-      if (window.PlaceInSchematic && summary.LastLibReference != null &&
-          IsSheet(AltiumApi.GlobalVars.SCHServer.GetCurrentSchDocument())) {
-        PlaceComponent(settings, summary.LastLibReference);
+      if (window.PlaceInSchematic) {
+        PlaceAfterImport(settings, summary.LastLibReference, startDocument);
       }
+    }
+
+    /// <summary>
+    /// Puts the last added part on the cursor in the sheet the loader was started from. When that
+    /// is not possible, says why instead of silently doing nothing; every step is logged.
+    /// </summary>
+    private void PlaceAfterImport(Settings settings, string libReference, IServerDocument startDocument) {
+      if (libReference == null) {
+        Log.Info("Placement skipped: no part was added.");
+        return;
+      }
+      var server = AltiumApi.GlobalVars.SCHServer;
+      var current = server.GetCurrentSchDocument();
+      string startPath = startDocument?.GetFileName();
+      Log.Info($"Placement of {libReference}: started from '{startPath ?? "(no document)"}' " +
+               $"({startDocument?.GetKind() ?? "-"}), current schematic document is " +
+               $"'{current?.GetState_DocumentName() ?? "(none)"}' ({(IsSheet(current) ? "sheet" : "not a sheet")}).");
+      if (!IsSheet(current) && !string.IsNullOrEmpty(startPath)) {
+        // Altium may not have switched back yet: look the starting sheet up by its file.
+        current = server.GetSchDocumentByPath(startPath) as ISch_Document;
+      }
+      if (IsSheet(current)) {
+        PlaceComponent(settings, libReference);
+        return;
+      }
+      ShowMessage($"{libReference} was added to {settings.SchLibName} but not placed: the loader was not started " +
+                  "from a schematic sheet. Open the sheet and use the My Library tab (or the Components panel) " +
+                  "to place it.", MessageBoxIcon.Information);
     }
 
     private static bool IsSheet(ISch_Document document) =>
@@ -171,8 +198,9 @@ namespace EasyEDA_Loader {
         timer.Dispose();
         try {
           string p = parameters;
-          DXP.Utils.MessageRouterSendCommandToModule("IntegratedLibrary:PlaceLibraryComponent", ref p,
-                                                     AltiumApi.GlobalVars.Client.GetCurrentView());
+          var view = AltiumApi.GlobalVars.Client.GetCurrentView();
+          Log.Info($"Placing {libReference} on the cursor in '{view?.GetOwnerDocument()?.GetFileName() ?? "(no view)"}'.");
+          DXP.Utils.MessageRouterSendCommandToModule("IntegratedLibrary:PlaceLibraryComponent", ref p, view);
         } catch (Exception ex) {
           Log.Warn($"Placing {libReference} on the cursor failed ({ex.Message}); asking for a location instead.");
           PlaceByClick(settings, libReference);
