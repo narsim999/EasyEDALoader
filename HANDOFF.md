@@ -17,7 +17,16 @@ be in the program; a wrong symbol/footprint link can short a whole PCB.
   -p:AnalysisMode=All`). Done: fixed tie-break in `PassiveSwap.Best` (LCSC code), invariant
   integer parse in `BomFile`. Parsing/formatting of values already uses InvariantCulture.
 
-## Rename to JLCeebs names (11 Dec morning, branch `rename-to-jlceebs`, NOT live-tested yet)
+## Rename to JLCeebs names (11 Dec morning) — LIVE-TESTED 08:06, merged into jlc-workflow
+Live: migration ran on the real Documents folder: 38 parts, 26 footprint links moved; old folder
+md5-identical before/after; saved SchLib has 0 old-path refs, 0 "EEL+"; verify.py 0 failed; the
+project check and export work (CPL identical to yesterday's for all 159 common rows); preview,
+My Library and Place work from JLCeebs.SchLib.
+
+## UI polish (11 Dec): JLCPCB blue (#0A70F8, sampled from jlcpcb.com quote buttons) on main
+buttons (own template: Altium's theme ignores Background), section titles and the chosen price
+column; headers and short columns centred; spacing evened. Live-checked; Place still works.
+
 User asked that nothing says EasyEDA Loader Plus any more: folder Documents\JLCeebs, libraries
 JLCeebs.SchLib / JLCeebs.PcbLib, parameters "JLCeebs Template" / "JLCeebs Pin Map", log tag [JLCeebs].
 - Migration (`JLCeebs/Migration/`): step 1 (Settings.Load, file copy, unit tested in JlcTests)
