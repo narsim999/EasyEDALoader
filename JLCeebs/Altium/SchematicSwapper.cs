@@ -150,7 +150,7 @@ namespace JLCeebs {
         }
         string sourceName = Path.GetFileName(component.GetState_SourceLibraryName() ?? "");
         string oldRef = component.GetState_LibReference();
-        bool ours = string.Equals(sourceName, settings.SchLibName, StringComparison.OrdinalIgnoreCase);
+        bool ours = settings.IsOwnSchLib(sourceName);
         ISch_Component oldPart;
         if (ours) {
           oldPart = schLib.GetState_SchComponentByLibRef(oldRef);
@@ -158,14 +158,14 @@ namespace JLCeebs {
             return $"{oldRef} is not in {settings.SchLibName}";
           }
           // The same template and pin map mean the same symbol and the same pin-to-pad connections.
-          string oldTemplate = Parameter(oldPart, SymbolTemplates.TemplateParameter);
-          string oldMap = Parameter(oldPart, SymbolTemplates.PinMapParameter);
+          string oldTemplate = SymbolTemplates.TemplateOf(oldPart);
+          string oldMap = SymbolTemplates.PinMapOf(oldPart);
           if (string.IsNullOrEmpty(oldTemplate) || string.IsNullOrEmpty(oldMap)) {
             return $"{oldRef} was not drawn from a template";
           }
-          if (!string.Equals(oldTemplate, Parameter(newPart, SymbolTemplates.TemplateParameter), StringComparison.Ordinal) ||
+          if (!string.Equals(oldTemplate, SymbolTemplates.TemplateOf(newPart), StringComparison.Ordinal) ||
               !string.Equals(PinAssignment.Parse(oldMap).Format(),
-                             PinAssignment.Parse(Parameter(newPart, SymbolTemplates.PinMapParameter) ?? "").Format(),
+                             PinAssignment.Parse(SymbolTemplates.PinMapOf(newPart) ?? "").Format(),
                              StringComparison.Ordinal)) {
             return $"{newRef} is not drawn from the same template with the same pin map as {oldRef}";
           }
@@ -194,8 +194,8 @@ namespace JLCeebs {
           if (oldPart == null) {
             return $"{oldRef} (the library part of {d}) is not in {path}";
           }
-          string rule = ForeignPartRule.Problem(Parameter(newPart, SymbolTemplates.TemplateParameter),
-                                                Parameter(newPart, SymbolTemplates.PinMapParameter),
+          string rule = ForeignPartRule.Problem(SymbolTemplates.TemplateOf(newPart),
+                                                SymbolTemplates.PinMapOf(newPart),
                                                 Pins(oldPart), Pins(component), newPins,
                                                 component.GetState_PartCountNoPart0());
           if (rule != null) {
@@ -302,6 +302,13 @@ namespace JLCeebs {
       }
       foreach (var (name, _) in Parameters(oldPart)) {
         if (!newParameters.ContainsKey(name) && component.GetState_SchParameterByName(name) is ISch_Parameter stale) {
+          component.RemoveSchObject(stale);
+        }
+      }
+      // A part placed before the rename still has the parameters under their earlier names; they
+      // describe the old part, so they go too (the new part's values are under the current names).
+      foreach (string legacy in new[] { SymbolTemplates.LegacyTemplateParameter, SymbolTemplates.LegacyPinMapParameter }) {
+        if (!newParameters.ContainsKey(legacy) && component.GetState_SchParameterByName(legacy) is ISch_Parameter stale) {
           component.RemoveSchObject(stale);
         }
       }

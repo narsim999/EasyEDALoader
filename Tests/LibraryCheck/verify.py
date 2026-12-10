@@ -129,7 +129,7 @@ def main(schlib, pcblib, ee_files):
         if libref.startswith('_TEMPLATE_'):
             continue
         lcsc = comp['params'].get('LCSC Part #')
-        template = (comp['params'].get('EEL+ Template') or '').replace('_TEMPLATE_', '') or None
+        template = (comp['params'].get('JLCeebs Template') or comp['params'].get('EEL+ Template') or '').replace('_TEMPLATE_', '') or None
         problems = []
         fp = next((m['name'] for m in comp['models'] if m['type'] == 'PCBLIB'), None)
         fp_pads = pads_by_fp.get(fp, {}).get('pads')

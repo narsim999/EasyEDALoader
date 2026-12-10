@@ -7,7 +7,7 @@ using Newtonsoft.Json;
 namespace JLCeebs {
   /// <summary>
   /// User settings, stored as JSON next to the libraries
-  /// (Documents\AltiumEEPlus\settings.json by default). Missing or invalid files fall back to
+  /// (Documents\JLCeebs\settings.json by default). Missing or invalid files fall back to
   /// defaults, and a default file is written the first time so it is easy to find and edit.
   /// </summary>
   public sealed class Settings {
@@ -17,10 +17,10 @@ namespace JLCeebs {
     public string LibraryFolder { get; set; }
 
     /// <summary>Schematic library file name.</summary>
-    public string SchLibName { get; set; } = "EasyEDAPlus.SchLib";
+    public string SchLibName { get; set; } = PluginInfo.SchLibName;
 
     /// <summary>PCB library file name.</summary>
-    public string PcbLibName { get; set; } = "EasyEDAPlus.PcbLib";
+    public string PcbLibName { get; set; } = PluginInfo.PcbLibName;
 
     /// <summary>Use the _TEMPLATE_ symbols for passives, diodes and LEDs.</summary>
     public bool UseSymbolTemplates { get; set; } = true;
@@ -80,8 +80,27 @@ namespace JLCeebs {
     public bool IsReplaceableSource(string sourceLibraryName) {
       string name = Path.GetFileName(sourceLibraryName ?? "");
       return name.Length > 0 &&
-             (string.Equals(name, SchLibName, StringComparison.OrdinalIgnoreCase) ||
+             (IsOwnSchLib(name) ||
               ReplaceableLibraryPaths.Any(p => string.Equals(Path.GetFileName(p), name, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    /// <summary>
+    /// Whether a placed part came from the plugin's schematic library: its current name, or the
+    /// earlier name (EasyEDAPlus.SchLib), which the migration renamed without changing any part.
+    /// </summary>
+    public bool IsOwnSchLib(string sourceLibraryName) {
+      string name = Path.GetFileName(sourceLibraryName ?? "");
+      return name.Length > 0 &&
+             (string.Equals(name, SchLibName, StringComparison.OrdinalIgnoreCase) ||
+              string.Equals(name, PluginInfo.LegacySchLibName, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>The same for a footprint's library (current name or EasyEDAPlus.PcbLib).</summary>
+    public bool IsOwnPcbLib(string sourceLibraryName) {
+      string name = Path.GetFileName(sourceLibraryName ?? "");
+      return name.Length > 0 &&
+             (string.Equals(name, PcbLibName, StringComparison.OrdinalIgnoreCase) ||
+              string.Equals(name, PluginInfo.LegacyPcbLibName, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Whether the search window was maximized when last closed.</summary>
@@ -116,6 +135,8 @@ namespace JLCeebs {
 
     /// <summary>Loads the settings file, creating it with defaults when it does not exist.</summary>
     public static Settings Load() {
+      // Before anything creates Documents\JLCeebs: move an earlier Documents\AltiumEEPlus over.
+      LibraryMigration.CopyFiles(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
       Settings settings = null;
       try {
         if (File.Exists(SettingsPath)) {

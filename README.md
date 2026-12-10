@@ -3,11 +3,14 @@
 Search the live JLCPCB / LCSC parts library from inside Altium Designer and add parts – symbol,
 footprint, 3D model and BOM fields – to your own library in one click.
 
-A fork of [EasyEDA Loader](https://github.com/expired6978/EasyEDALoader), formerly called
-EasyEDA Loader+. It installs **alongside** the original: its own menu entry (**JLCeebs**) and its
-own libraries in `Documents\AltiumEEPlus`, so both can be used side by side. (The library files
-keep their names, `EasyEDAPlus.SchLib` and `EasyEDAPlus.PcbLib`, so parts already placed in your
-designs stay linked.)
+A fork of [EasyEDA Loader](https://github.com/expired6978/EasyEDALoader). It installs **alongside**
+the original: its own menu entry (**JLCeebs**) and its own libraries, `JLCeebs.SchLib` and
+`JLCeebs.PcbLib` in `Documents\JLCeebs`, so both can be used side by side.
+
+An earlier version kept its files in `Documents\AltiumEEPlus` (`EasyEDAPlus.SchLib`/`.PcbLib`). On
+first use JLCeebs copies that folder to `Documents\JLCeebs`, renames the libraries, points every
+footprint link at the new footprint library, checks every part, and leaves the old folder untouched;
+parts already placed in designs keep working until they are updated from the new library.
 
 ## Install
 
@@ -54,7 +57,7 @@ LCSC number in its LCSC column (headed `LCSC`, `LCSC Part #`, `JLCPCB Part #` or
 `Supplier Part`). Only that column is read, because capacitor designators such as `C12` look
 exactly like LCSC numbers.
 
-To place a part, the plugin adds `EasyEDAPlus.SchLib` and `EasyEDAPlus.PcbLib` to Altium's
+To place a part, the plugin adds `JLCeebs.SchLib` and `JLCeebs.PcbLib` to Altium's
 installed libraries the first time: a sheet inside a project can only place parts from the
 project's own libraries and the installed ones. If placement is not possible (the loader was not
 started from a schematic sheet), the plugin says so; each step is written to
@@ -144,7 +147,7 @@ orientation, which JLCPCB's placement uses, so they need no correction. Every pa
 need checking in JLCPCB's placement preview is listed: parts on your own footprints (unless a
 rotation rule covers them) and **all** bottom-side parts.
 
-Rotation fixes for your own footprints go in `Documents\AltiumEEPlus\jlc-rotations.csv`, in the
+Rotation fixes for your own footprints go in `Documents\JLCeebs\jlc-rotations.csv`, in the
 format of [kicad-jlcpcb-tools](https://github.com/Bouni/kicad-jlcpcb-tools):
 `Pattern,Rotation[,Offset X,Offset Y]` – a regular expression on the footprint name, degrees
 to add (counter-clockwise) and an optional offset in mm in the footprint's own axes. The longest
@@ -221,11 +224,11 @@ checked before it is saved**, and a part that does not match exactly is not adde
 
 ## Settings
 
-`Documents\AltiumEEPlus\settings.json`:
+`Documents\JLCeebs\settings.json`:
 
 | Setting | Meaning |
 | --- | --- |
-| `LibraryFolder`, `SchLibName`, `PcbLibName` | Where the libraries are (default `Documents\AltiumEEPlus\EasyEDAPlus.SchLib` / `.PcbLib`). |
+| `LibraryFolder`, `SchLibName`, `PcbLibName` | Where the libraries are (default `Documents\JLCeebs\JLCeebs.SchLib` / `.PcbLib`). |
 | `UseSymbolTemplates` | `true` to use the templates, `false` to always keep EasyEDA's symbols. |
 | `PlacementMode` | `Cursor` (part follows the cursor) or `Click` (click once to drop it). |
 | `PolygonPads` | `true` to draw EasyEDA polygon pads (see Safety checks); `false` (default) refuses parts that have them. |

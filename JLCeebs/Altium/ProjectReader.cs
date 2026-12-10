@@ -299,8 +299,7 @@ namespace JLCeebs {
           if (obj.GetState_ObjectID() != TObjectId.eComponentObject || obj is not IPCB_Component component) {
             continue;
           }
-          bool easyeda = string.Equals(Path.GetFileName(component.GetState_SourceFootprintLibrary() ?? ""),
-                                       settings.PcbLibName, StringComparison.OrdinalIgnoreCase);
+          bool easyeda = settings.IsOwnPcbLib(component.GetState_SourceFootprintLibrary());
           // EasyEDA footprints keep EasyEDA's origin, the point JLCPCB places them by; for any
           // other footprint the centre of its soldered pads is used (as kicad-jlcpcb-tools does).
           var (x, y) = easyeda

@@ -55,7 +55,7 @@ namespace JLCeebs {
       var startView = client.GetCurrentView();
       var startDocument = startView?.GetOwnerDocument();
 
-      var settings = Settings.Reload();
+      var settings = Migrate(Settings.Reload());
       var window = new LoaderWindow(() => LibraryReader.Read(settings), name => ReadSymbol(settings, name));
       new WindowInteropHelper(window) { Owner = Process.GetCurrentProcess().MainWindowHandle };
       if (window.ShowDialog() != true) {
@@ -191,8 +191,8 @@ namespace JLCeebs {
                $"{model.Shapes.Count} shapes{(model.Unsupported != null ? ", has a " + model.Unsupported : "")}.");
       return new LibrarySymbol {
         Model = model,
-        Template = component.GetState_SchParameterByName(SymbolTemplates.TemplateParameter)?.GetState_Text(),
-        PinMap = component.GetState_SchParameterByName(SymbolTemplates.PinMapParameter)?.GetState_Text(),
+        Template = SymbolTemplates.TemplateOf(component),
+        PinMap = SymbolTemplates.PinMapOf(component),
         PartCount = Math.Max(1, component.GetState_PartCountNoPart0()),
       };
     }
@@ -246,6 +246,21 @@ namespace JLCeebs {
       return count;
     }
 
+    /// <summary>
+    /// Finishes moving an earlier AltiumEEPlus folder to the JLCeebs names (see LibraryMigration),
+    /// tells the user once, and returns the settings to use.
+    /// </summary>
+    private static Settings Migrate(Settings settings) {
+      string note = LibraryMigration.FinishInAltium(settings);
+      if (note == null) {
+        return settings;
+      }
+      settings = Settings.Current;
+      EnsureInstalled(settings);
+      ShowMessage(note, MessageBoxIcon.Information);
+      return settings;
+    }
+
     private static bool IsSheet(ISch_Document document) =>
         document != null && document.GetState_ObjectId() == TObjectId.eSheet;
 
@@ -254,7 +269,7 @@ namespace JLCeebs {
     /// confirmed: the new parts are added to the library, then the placed parts are relinked.
     /// </summary>
     private void CheckProject(IServerDocumentView context, ref string parameters) {
-      var settings = Settings.Reload();
+      var settings = Migrate(Settings.Reload());
       var project = ProjectReader.Read(settings);
       var window = new ProjectCheckWindow(project, settings);
       new WindowInteropHelper(window) { Owner = Process.GetCurrentProcess().MainWindowHandle };
@@ -295,11 +310,12 @@ namespace JLCeebs {
     }
 
     private void ApplyTemplates(IServerDocumentView context, ref string parameters) {
+      Migrate(Settings.Reload());
       var result = new ComponentImporter(Settings.Current).ReapplyTemplates();
       var text = new StringBuilder();
       if (result.Failed.Count > 0) {
         text.AppendLine("The library was NOT saved: these parts failed the pin check after re-applying. " +
-                        "Close EasyEDAPlus.SchLib without saving to keep the copy on disk:");
+                        $"Close {Settings.Current.SchLibName} without saving to keep the copy on disk:");
         result.Failed.ForEach(f => text.AppendLine("  • " + f));
         text.AppendLine();
       } else if (result.Updated > 0) {

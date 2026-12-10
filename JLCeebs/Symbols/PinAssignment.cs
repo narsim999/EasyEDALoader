@@ -10,7 +10,7 @@ namespace JLCeebs {
   /// MOSFET's drain is often pads 5 to 8 plus the thermal pad), and a part can have several
   /// sub-parts (a dual MOSFET becomes parts A and B).
   ///
-  /// Stored on the component as the "EEL+ Pin Map" parameter, for example
+  /// Stored on the component as the "JLCeebs Pin Map" parameter, for example
   ///   "A=2;K=1"                                single part, one pad per pin
   ///   "G=4;S=1,2,3;D=5,6,7,8,9"                single part, several pads per pin
   ///   "1:G=6;1:S=1;1:D=2,5;2:G=4;2:S=3;2:D=2,5" two parts
