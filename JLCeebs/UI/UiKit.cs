@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -83,16 +84,17 @@ namespace JLCeebs {
 
     /// <summary>
     /// Altium's theme draws the selected tab's line in its orange (#F78A09) and offers no setting
-    /// for it. This replaces that orange with the accent inside <paramref name="root"/> only.
-    /// Values set by an earlier call are cleared first (listed in <paramref name="changed"/>), so
-    /// a tab that is no longer selected goes back to what the theme draws for it.
+    /// for it. Every tab carries that orange as its inner border colour (only the selected tab's
+    /// border has thickness, so only it shows); this sets those borders to the accent instead,
+    /// inside <paramref name="root"/> only. Called again after a tab change to catch any border
+    /// the theme has redrawn in orange.
     /// </summary>
     public static void AccentTabs(DependencyObject root, List<(DependencyObject Element, DependencyProperty Property)> changed) {
-      foreach (var (element, property) in changed) {
-        element.ClearValue(property);
-      }
-      changed.Clear();
+      int before = changed.Count;
       Recolour(root, changed);
+      if (changed.Count > before) {
+        Log.Info($"Tab accent: {changed.Count - before} tab border(s) set to the accent.");
+      }
     }
 
     private static readonly DependencyProperty[] BrushProperties = {

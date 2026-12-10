@@ -1,5 +1,8 @@
 # JLCeebs handoff (11 Dec 2026, 00:45 update)
 
+Repository: **narsim999/JLCeebs** (renamed from EasyEDALoader), one branch only: `main`. The
+selected tab line is JLCPCB blue too (the theme's orange tab borders are recoloured; live-checked).
+
 Branch `jlc-workflow` (not merged to `main`). Plugin source is in `JLCeebs/`, installer in
 `Installer/`, tests in `Tests/`. User rule: anything that cannot be guaranteed correct must not
 be in the program; a wrong symbol/footprint link can short a whole PCB.

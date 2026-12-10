@@ -1,16 +1,22 @@
 # JLCeebs
 
-Search the live JLCPCB / LCSC parts library from inside Altium Designer and add parts – symbol,
-footprint, 3D model and BOM fields – to your own library in one click.
+An Altium Designer plugin for designing boards that JLCPCB will assemble. It searches the live
+JLCPCB / LCSC parts library from inside Altium, adds parts to your own library in one click
+(symbol, footprint, 3D model and BOM fields, every pin-to-pad connection checked), checks a whole
+project against JLCPCB's stock and prices, suggests cheaper Basic parts, and writes the BOM and
+pick-and-place files JLCPCB asks for.
 
-A fork of [EasyEDA Loader](https://github.com/expired6978/EasyEDALoader). It installs **alongside**
-the original: its own menu entry (**JLCeebs**) and its own libraries, `JLCeebs.SchLib` and
-`JLCeebs.PcbLib` in `Documents\JLCeebs`, so both can be used side by side.
+It started as a fork of [EasyEDA Loader](https://github.com/expired6978/EasyEDALoader) and
+installs **alongside** it: its own menu entry (**JLCeebs**) and its own libraries,
+`JLCeebs.SchLib` and `JLCeebs.PcbLib` in `Documents\JLCeebs`.
 
-An earlier version kept its files in `Documents\AltiumEEPlus` (`EasyEDAPlus.SchLib`/`.PcbLib`). On
-first use JLCeebs copies that folder to `Documents\JLCeebs`, renames the libraries, points every
-footprint link at the new footprint library, checks every part, and leaves the old folder untouched;
-parts already placed in designs keep working until they are updated from the new library.
+![The JLCeebs parts window](docs/images/loader.png)
+
+**Contents:** [Install](#install) · [Quick start](#quick-start) · [Finding parts](#finding-parts) ·
+[The preview](#the-preview) · [Adding and placing](#adding-and-placing) ·
+[My Library](#my-library) · [What each part gets](#what-each-part-gets) ·
+[Checking a project](#checking-a-project-with-jlcpcb) · [Symbol templates](#symbol-templates) ·
+[Safety checks](#safety-checks) · [Settings](#settings) · [Troubleshooting](#troubleshooting)
 
 ## Install
 
@@ -19,10 +25,20 @@ Altium Designer 26). The same installer uninstalls it. The installer is not code
 Windows SmartScreen may show "Windows protected your PC" for a downloaded copy; choose
 **More info → Run anyway**.
 
-## Using it
+## Quick start
 
-Open **JLCeebs** from the **File** or **Tools** menu (schematics and PCBs also have an
-**JLCeebs** menu). The window has six tabs:
+1. Open a schematic sheet and choose **JLCeebs** in the menu bar (also under **File** and
+   **Tools**).
+2. Type an LCSC number such as `C25744`, or a part number or keyword, and press **Enter**.
+3. Click a result to see its photo, the symbol it will get and its footprint on the right.
+4. Tick it and click **Add to library**. With **Place in schematic** ticked the part is then
+   placed on your sheet.
+5. When the design is done: **Tools → JLCeebs: Check Project with JLCPCB** to see stock, prices
+   and problems, then **Export JLCPCB files…** for the BOM and pick-and-place files.
+
+## Finding parts
+
+Open **JLCeebs** from the menu bar, or the **File** or **Tools** menu. The window has six tabs:
 
 | Tab | What it does |
 | --- | --- |
@@ -46,34 +62,65 @@ find those on the Browse Categories tab, whose package list comes from the categ
 results. Changing the part type keeps every other filter, and all filters are remembered
 between openings.
 
-Each result shows JLCPCB's product photo; click it (or the photo in the preview) to enlarge it.
-Photos load in the background and are kept on disk, so they never slow the search down.
-Click a row to preview its symbol, footprint and 3D model. The preview and the **Will add as**
-column say what adding the part will do before you click Add: "Uses your RES template", "Uses
-EasyEDA's symbol" (with the reason), or "Can't add: …". **Datasheet** opens the LCSC datasheet.
+Each result shows JLCPCB's product photo; photos load in the background and are kept on disk,
+so they never slow the search down. **Will add as** says what adding the part will do before you
+click Add: "Uses your RES template", "Uses EasyEDA's symbol" (with the reason), or "Can't add: …".
 
-**Open BOM…** (General Search) reads a BOM file – CSV, TSV or Excel `.xlsx` – and looks up every
-LCSC number in its LCSC column (headed `LCSC`, `LCSC Part #`, `JLCPCB Part #` or
-`Supplier Part`). Only that column is read, because capacitor designators such as `C12` look
-exactly like LCSC numbers.
+## The preview
 
-To place a part, the plugin adds `JLCeebs.SchLib` and `JLCeebs.PcbLib` to Altium's
-installed libraries the first time: a sheet inside a project can only place parts from the
-project's own libraries and the installed ones. If placement is not possible (the loader was not
-started from a schematic sheet), the plugin says so; each step is written to
-`import-errors.log`.
+![Preview: photo, schematic symbol and footprint](docs/images/preview.png)
+
+Click any row to see, on the right:
+
+* **Image** – JLCPCB's product photo, as large as the panel allows. Click it to enlarge it.
+* **Schematic symbol** – the symbol the part will really get. For a new part that is your
+  template laid out exactly as the import will lay it out, with each pin labelled with the pad
+  numbers it connects to. For a part already in your library it is the library part itself.
+  When the template cannot be drawn faithfully, EasyEDA's symbol is shown and the line under it
+  says why.
+* **Footprint** – the footprint's pads, silkscreen and outline.
+
+**Datasheet** opens the LCSC datasheet. **Edit symbol…** (for a part in your library) closes the
+window and opens the part in the schematic library editor, selected in the SCH Library panel and
+ready to edit. The same is on the right-click menu of every row.
+
+## Adding and placing
+
+Tick the parts you want and click **Add to library**. Ticked parts stay ticked when you search
+again, so a whole BOM can be collected and added in one go. **Open BOM…** (General Search) reads a
+BOM file – CSV, TSV or Excel `.xlsx` – and looks up every LCSC number in its LCSC column (headed
+`LCSC`, `LCSC Part #`, `JLCPCB Part #` or `Supplier Part`). Only that column is read, because
+capacitor designators such as `C12` look exactly like LCSC numbers.
+
+With **Place in schematic** ticked and a schematic open, the last part added is placed:
+
+* A part that was already in the library when Altium started follows the cursor, as with the
+  Place button of Altium's SCH Library panel.
+* A part added in this Altium session cannot be put on the cursor by a plugin (Altium does not
+  see it yet), so JLCeebs asks you to click where it goes. That part only becomes fully part of
+  the design once the sheet is saved, closed and reopened, and the project check reminds you if
+  you forget. Using **Place** in Altium's SCH Library panel instead works straight away.
+
+The first time, JLCeebs adds `JLCeebs.SchLib` and `JLCeebs.PcbLib` to Altium's installed
+libraries, because a sheet in a project can only place parts from the project's own libraries and
+the installed ones.
 
 Keys: **Enter** searches, **Space** ticks the selected part, **Ctrl+Enter** adds the ticked parts
 (or places the selected part on the My Library tab).
 
-Tick the parts you want and click **Add to library**. Ticked parts stay ticked when you search
-again, so a whole BOM can be collected and added in one go. With **Place in schematic** ticked
-and a schematic open, the last part added follows the cursor, as with the Place button of the
-SCH Library panel.
-
 The import report lists anything that was not added, any part that kept its EasyEDA symbol
 instead of your template (and why), and notes such as a footprint pad that EasyEDA's symbol does
-not connect (often a thermal pad).
+not connect (often a thermal pad). Every step is written to `import-errors.log`.
+
+## My Library
+
+![My Library](docs/images/library.png)
+
+The **My Library** tab lists the parts already in `JLCeebs.SchLib`. Search the way they are named
+(`cap 100nF 0402`, `res_4k7`), or by MPN or LCSC number; values match by value, so `4.7k` finds
+`4k7`. Filter by category, package and part class, and sort by name, value, stock or price.
+**Get live stock** fetches current stock and prices. **Place** (or double-click) puts the part on
+the cursor; **Edit symbol…** or the right-click menu opens it in the library editor.
 
 ## What each part gets
 
@@ -107,6 +154,8 @@ mechanical, graphical, net-tie and not-fitted (current variant) parts are left o
   are not estimated: **Open JLCPCB quote** opens JLCPCB's quote page and copies your board
   options (layers, thickness, finish, impedance control, delivery) and the assembly counts to
   the clipboard.
+
+![Project check: costs and board options](docs/images/check.png)
 
 ### Basic replacements
 
@@ -180,8 +229,12 @@ symbol must be clearly next to one pin; when pins are named, the drawn `+` must 
 * **One pin, several pads** – a MOSFET drain on pads 5–8 plus the thermal pad becomes one `D`
   pin connected to pads `5,6,7,8,9` through the footprint model's pin map (as in Altium's Pin
   Mapping dialog).
-* **Dual MOSFETs** become a two-part symbol (Q1A, Q1B), one channel per part, whether EasyEDA
-  numbers the pins by channel (`G1`, `D1/D2`) or draws the part as two sub-symbols.
+* **Dual MOSFETs** become **one** symbol: your template twice, side by side, with pins named
+  `G1`, `D1`, `S1`, `G2`, `D2`, `S2`. A pin with exactly the same pads in both channels (the
+  common drain of an FS8205A) appears once, and the two drains are joined by a line. If the
+  channels share only some pads, a pad would end up on two pins, or the joining line could touch
+  another pin, the part is drawn as two parts (Q1A, Q1B) instead and the report says why
+  (setting `SingleSymbolDuals`).
 * **N or P channel** comes from the LCSC part data.
 
 A part keeps its own EasyEDA symbol (and the report says why) whenever the template cannot be
@@ -231,7 +284,8 @@ checked before it is saved**, and a part that does not match exactly is not adde
 | `LibraryFolder`, `SchLibName`, `PcbLibName` | Where the libraries are (default `Documents\JLCeebs\JLCeebs.SchLib` / `.PcbLib`). |
 | `UseSymbolTemplates` | `true` to use the templates, `false` to always keep EasyEDA's symbols. |
 | `PlacementMode` | `Cursor` (part follows the cursor) or `Click` (click once to drop it). |
-| `PolygonPads` | `true` to draw EasyEDA polygon pads (see Safety checks); `false` (default) refuses parts that have them. |
+| `PolygonPads` | `true` to draw EasyEDA polygon pads (see Safety checks); `false` (default) refuses parts that have them. Leave it off: the extra copper areas do not take the pad's net, so Altium's DRC reports them as short circuits. |
+| `SingleSymbolDuals` | `true` (default) draws a dual MOSFET as one symbol; `false` as two parts. |
 | `MinReplacementStock` | Least stock a Basic replacement must have (default 10,000; it also needs ten times the order quantity). |
 | `SearchFilters` | The search window's filter choices, remembered between openings. |
 | `ExtendedPartFee`, `DefaultBoards` | Project check: loading fee per Extended part (USD) and the board quantity it starts with. |
@@ -243,6 +297,14 @@ month in `cache\photos` (delete a folder to force fresh downloads); stock and pr
 cached.
 
 ## Troubleshooting
+
+* **Upgrading from EasyEDA Loader+ (`Documents\AltiumEEPlus`)** – on first use JLCeebs copies
+  that folder to `Documents\JLCeebs`, renames the libraries to `JLCeebs.SchLib` / `.PcbLib`,
+  points every footprint link at the new footprint library, renames the part parameters, checks
+  every part and only then switches over; if any check fails it keeps using the old folder and
+  says why. The old folder is never changed. Parts already placed in your designs still point at
+  it, so delete it only after updating them (**Tools → Update From Libraries**, or place them
+  again).
 
 * **"EasyEDA (or JLCPCB) is limiting requests"** – both sites refuse requests for about a minute
   after a burst. Wait a minute and click **Add** (or **Search**) again; parts already downloaded
@@ -259,7 +321,7 @@ assembly files, BOM import and library search (with live JLCPCB data), and an in
 checker that reads a saved `.SchLib`/`.PcbLib` and compares every pin-to-pad connection with
 EasyEDA's data. See [Tests/README.md](Tests/README.md).
 
-## Credits
+## Acknowledgements
 
 The JLCPCB file formats, the 2048-byte BOM line limit, the pad-centre placement point, the
 low-stock rule and the rotation rule format follow
@@ -271,184 +333,8 @@ used for many JLCPCB orders.
 Requires the .NET 8 SDK and Altium Designer: run `.\Build.ps1`, which writes
 `dist\JLCeebs-Setup.exe`.
 
----
+## Credits
 
-*Original README below.*
-
-# Motivations / Inspirations
-
-Sourcing parts from JLCPCB can be a bit of a pain when you don't have the footprint, the symbol, or the model. 
-
-If you're a user of KiCAD you're in luck as there's a nice project [easyeda2kicad.py](https://github.com/uPesy/easyeda2kicad.py) which will offline convert and pull models for you, and there's another script which integrates this script into KiCAD.
-
-If you're an Altium user, you're stuck either running this script and importing via KiCAD import, or exporting the Altium files from EasyEDA and copying them manually into a footprint.
-
-I used easyeda2kicad as a reference for this project as well as AtliumLibraryLoader script for reference on Altium APIs to manipulate adding parts to libraries
-
-# Usage
-
-Using the extension is pretty straight forward once it is installed, there will be a new Menu option `EasyEDA Loader` while a SchDoc is active, this will open a Modal Dialog which prompts the LCSC Part number e.g. "C2040". Tick which part you want to add after searching and press Add to Library
-
-![Dialog](/Assets/Loader.PNG)
-
-Hitting OK will automatically create `EasyEDA.pcblib` and `EasyEDA.schlib` if they don't already exist in `Documents/AltiumEE`, create the footprint, download the 3d model, create the symbol, add part info, map the footprint to the symbol, then place the component into the active schematic at the bottom left.
-
-# Comparisons
-
-Left EasyEDA, Right Altium after import
-
-## Symbol
-
-![Comparison of EasyEDA Symbol](/Assets/Compare-Symbol.png)
-
-## Footprint
-
-![Comparison of EasyEDA Footprint](/Assets/Compare-Footprint.png)
-
-## 3D Model
-
-![Comparison of EasyEDA 3D](/Assets/Compare-3D.png)
-
-## Part Info
-
-![Comparison of EasyEDA Part Info](/Assets/PartInfo-EEL.PNG)
-
-# Building
-
-You shouldn't need anything special to build, just .NET 4.8, Language v8.0, and probably assembly references to Altium's internal libraries.
-
-The following Assembly references were made and can be found in
-
-```
-C:\Program Files\Altium\AD24\System
-C:\Program Files\Altium\AD24\System\DotNet\DevExpress.Wpf
-```
-
-```
-Altium.Controls
-Altium.Controls.Skins
-Altium.SDK
-Altium.SDK.Interfaces
-DevExpress.Data.v22.1
-DevExpress.Mvvm.v22.1
-DevExpress.Printing.v22.1.Core
-DevExpress.Utils.v22.1
-DevExpress.Xpf.Core.v22.1
-DevExpress.Xpf.Grid.v22.1.Core
-DevExpress.Xpf.Grid.v22.1
-```
-
-# Standalone
-
-The standalone version is a simple WPF app that draws the primitives to a Canvas and was mainly used to validate without having to repeatedly re-launch Altium. Unfortunately doesn't load the step file, but will load the raw obj model, you can also use it to manually save the step or obj.
-
-# Installation
-
-There are two ways to install JLCeebs.
-
-## Option 1: Install from a Release Archive (Recommended)
-
-Download the latest release archive from the [Releases](https://github.com/your-org/EasyEDALoader/releases) page. The archive contains a ready-to-deploy `dist\` folder alongside `Deploy.ps1`.
-
-1. Extract the archive to any location.
-2. Open a PowerShell terminal in that directory.
-3. Run the deploy script:
-
-```powershell
-.\Deploy.ps1
-```
-
-The script will:
-- Automatically discover your Altium Designer installation (no hardcoded GUIDs).
-- Copy plugin files into the correct `Extensions\JLCeebs` folder.
-- Register the extension in `ExtensionsRegistry.xml`.
-- Prompt if Altium Designer is currently running (use `-Force` to skip the prompt).
-
-```powershell
-.\Deploy.ps1 -Force      # Deploy even if Altium is running
-.\Deploy.ps1 -SkipRegistry  # Copy files only, skip registry update
-```
-
-## Option 2: Build & Deploy from Source
-
-If you have the source code, use the build script suite to build, package, and deploy in one step.
-
-### Script Overview
-
-| Script | Description |
-|--------|-------------|
-| `_Shared.ps1` | Shared helper functions (dot-sourced by other scripts, do not run directly) |
-| `Build.ps1` | Builds the plugin (via MSBuild) and optionally the Standalone app (via dotnet) |
-| `Package.ps1` | Stages built artifacts into `dist\`, excluding Altium SDK and DevExpress DLLs (provided at runtime) |
-| `Deploy.ps1` | Copies `dist\` into the Altium Extensions folder and registers in `ExtensionsRegistry.xml` |
-| `All.ps1` | Orchestrates Build, Package, and Deploy in sequence |
-
-### Prerequisites
-
-- Visual Studio 2022 or later with MSBuild (for plugin build)
-- .NET SDK 6.0+ (for Standalone build, if using `-IncludeStandalone`)
-- Altium Designer 24 installed on the target machine
-- PowerShell 5.1+ (run as Administrator when deploying)
-
-### Quick Start
-
-```powershell
-cd path\to\EasyEDALoader
-
-# Build, package, and deploy in one command:
-.\All.ps1
-
-# Debug build:
-.\All.ps1 -Configuration Debug
-
-# Deploy even if Altium Designer is currently running:
-.\All.ps1 -Force
-
-# Also build the Standalone viewer app:
-.\All.ps1 -IncludeStandalone
-```
-
-### Running Steps Individually
-
-```powershell
-# Step 1: Build the plugin (and optionally Standalone)
-.\Build.ps1
-.\Build.ps1 -Configuration Debug
-.\Build.ps1 -IncludeStandalone
-
-# Step 2: Stage files into dist\
-.\Package.ps1
-.\Package.ps1 -IncludeStandalone
-
-# Step 3: Deploy into Altium Designer
-.\Deploy.ps1
-.\Deploy.ps1 -Force
-.\Deploy.ps1 -SkipRegistry
-```
-
-### DLL Bundling Strategy
-
-The build scripts follow the same deployment pattern as the AltiumMCP extension. Only third-party and polyfill DLLs that Altium Designer does **not** ship are bundled alongside the plugin:
-
-**Bundled with the plugin:**
-| DLL | Purpose |
-|-----|---------|
-| `JLCeebs.dll` | The plugin |
-| `JLCeebs.Ins` | Server manifest |
-| `JLCeebs.rcs` | Menu resources |
-| `JLCeebs.dll.config` | Assembly binding redirects |
-| `Microsoft.Bcl.AsyncInterfaces.dll` | Async/await polyfill |
-| `Newtonsoft.Json.dll` | JSON serialization |
-| `System.Buffers.dll` | Span\<T\> / Memory\<T\> |
-| `System.IO.Pipelines.dll` | Stream pipe processing |
-| `System.Memory.dll` | Memory\<T\> support |
-| `System.Numerics.Vectors.dll` | SIMD Vector\<T\> |
-| `System.Runtime.CompilerServices.Unsafe.dll` | Unsafe ref operations |
-| `System.Threading.Tasks.Extensions.dll` | ValueTask support |
-| `System.ValueTuple.dll` | ValueTuple support |
-
-**NOT bundled (provided by Altium Designer at runtime):**
-`Altium.SDK.dll`, `Altium.SDK.Interfaces.dll`, `Altium.Controls.dll`, `Altium.Controls.Skins.dll`, and all `DevExpress.*.dll` (v22.1).
-
-## Known Issues
-The 3D model is not places *quite* right, something is still different from the reported translation and the actual. See [EeFootprint3dModel](/JLCeebs/FootprintShapes/EeFootprint3dModel.cs) for more information and how and where it retrieves model info from.
+Based on [EasyEDA Loader](https://github.com/expired6978/EasyEDALoader) by expired6978, which used
+[easyeda2kicad.py](https://github.com/uPesy/easyeda2kicad.py) and AltiumLibraryLoader as
+references.

@@ -230,7 +230,7 @@ namespace JLCeebs {
       RestoreFilters();
       Loaded += (s, e) => {
         ApplyAltiumTheme(this);
-        AccentTabs(_tabs, _tabAccents);
+        _ = Dispatcher.BeginInvoke(new Action(() => AccentTabs(_tabs, _tabAccents)), DispatcherPriority.ContextIdle);
         _keywordBox.Focus();
       };
     }
