@@ -88,6 +88,9 @@ namespace JLCeebs {
     private CheckResult _result;
     private DateTime _fetchedAt;
 
+    /// <summary>Faults that make the files or a replacement unsafe; while any exist they are refused.</summary>
+    private readonly List<string> _blocking;
+
     private readonly SpinEdit _boards = new SpinEdit { Width = 80, Height = 24, MinValue = 1, MaxValue = 100000, IsFloatValue = false };
     private readonly SpinEdit _fee = new SpinEdit { Width = 80, Height = 24, MinValue = 0, MaxValue = 100, Increment = 0.5m, IsFloatValue = true };
     private readonly TextBlock _status = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0) };
@@ -126,8 +129,8 @@ namespace JLCeebs {
       ShowInTaskbar = false;
       _boards.Value = Math.Max(1, settings.DefaultBoards);
       _fee.Value = (decimal)Math.Max(0, settings.ExtendedPartFee);
-      _notes.Text = string.Join(" ", project.Notes);
-      _notes.Visibility = project.Notes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+      _blocking = project.Blocking.Concat(DesignatorCheck.Problems(project.Parts, project.Placements)).ToList();
+      ShowNotes();
       ConfigureGrid();
       Content = BuildLayout();
       WireEvents();
@@ -198,6 +201,24 @@ namespace JLCeebs {
       buttons.Children.Add(_close);
       Add(root, buttons, 6);
       return root;
+    }
+
+    private void ShowNotes() {
+      _notes.Inlines.Clear();
+      if (_blocking.Count > 0) {
+        _notes.Inlines.Add(new System.Windows.Documents.Run(
+            "Export and replacement are off until this is fixed: " + string.Join(" ", _blocking)) {
+          Foreground = System.Windows.Media.Brushes.OrangeRed,
+          FontWeight = FontWeights.SemiBold,
+        });
+        if (_project.Notes.Count > 0) {
+          _notes.Inlines.Add(new System.Windows.Documents.LineBreak());
+        }
+      }
+      if (_project.Notes.Count > 0) {
+        _notes.Inlines.Add(new System.Windows.Documents.Run(string.Join(" ", _project.Notes)));
+      }
+      _notes.Visibility = _blocking.Count > 0 || _project.Notes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private static void Add(Grid grid, UIElement element, int row) {
@@ -271,10 +292,11 @@ namespace JLCeebs {
 
     private void UpdateButtons() {
       int ticked = _rows.Count(r => r.Replace);
-      _replace.IsEnabled = ticked > 0;
+      bool safe = _blocking.Count == 0;
+      _replace.IsEnabled = safe && ticked > 0;
       _replace.Content = ticked > 1 ? $"Replace {ticked} lines…" : "Replace ticked…";
-      _export.IsEnabled = _result != null;
-      _find.IsEnabled = _result != null;
+      _export.IsEnabled = safe && _result != null;
+      _find.IsEnabled = safe && _result != null;
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -350,16 +372,19 @@ namespace JLCeebs {
     /// Only lines whose parts all came from this plugin's library can be replaced.
     /// </summary>
     private async Task FindReplacementsAsync() {
+      if (RefuseWhenBlocked()) {
+        return;
+      }
       // A line whose MPN disagrees with its LCSC number is left alone: which part is meant is unclear.
       var lines = _result.Lines.Where(l => l.Part != null && PassiveSwap.FamilyOf(l.Part) != null &&
                                            l.Status != LineStatus.MpnMismatch &&
                                            (l.LoadingFee || l.Status == LineStatus.OutOfStock || l.Status == LineStatus.LowStock))
                                .ToList();
-      var notOurs = lines.Where(l => !FromOurLibrary(l.Line)).ToList();
+      var notOurs = lines.Where(l => !FromReplaceableLibrary(l.Line)).ToList();
       lines = lines.Except(notOurs).ToList();
       if (lines.Count == 0) {
         Info(notOurs.Count > 0
-            ? $"{notOurs.Count} passive line(s) could use a Basic part, but they were not placed from {_settings.SchLibName}, so they cannot be replaced automatically."
+            ? $"{notOurs.Count} passive line(s) could use a Basic part, but they were not placed from {ReplaceableNames}, so they cannot be replaced automatically."
             : "No resistor, capacitor, inductor or ferrite bead line has a loading fee or a stock problem.");
         return;
       }
@@ -384,7 +409,7 @@ namespace JLCeebs {
         SetBusy(false, null);
       }
       Recalculate();
-      string skipped = notOurs.Count > 0 ? $" {notOurs.Count} line(s) were skipped: not placed from {_settings.SchLibName}." : "";
+      string skipped = notOurs.Count > 0 ? $" {notOurs.Count} line(s) were skipped: not placed from {ReplaceableNames}." : "";
       Info(found == 0
           ? $"No Basic part with the same value and package, equal or better ratings and at least " +
             $"{_settings.MinReplacementStock:N0} in stock (and ten times the order) was found." + skipped
@@ -392,14 +417,23 @@ namespace JLCeebs {
             $"better. Tick the ones to use, then click Replace.{skipped}");
     }
 
-    private bool FromOurLibrary(BomLine line) {
+    /// <summary>
+    /// Whether every part of the line came from the plugin's library or from a listed one (the
+    /// original EasyEDA Loader's). The swap itself checks again, pin by pin, before changing anything.
+    /// </summary>
+    private bool FromReplaceableLibrary(BomLine line) {
       var designators = new HashSet<string>(line.Designators, StringComparer.OrdinalIgnoreCase);
       var parts = _project.Parts.Where(p => designators.Contains(p.Designator ?? "")).ToList();
-      return parts.Count > 0 && parts.All(p => string.Equals(Path.GetFileName(p.SourceLibrary ?? ""), _settings.SchLibName,
-                                                             StringComparison.OrdinalIgnoreCase));
+      return parts.Count > 0 && parts.All(p => _settings.IsReplaceableSource(p.SourceLibrary));
     }
 
+    private string ReplaceableNames =>
+        string.Join(" or ", new[] { _settings.SchLibName }.Concat(_settings.ReplaceableLibraryPaths.Select(Path.GetFileName)));
+
     private async Task ReplaceAsync() {
+      if (RefuseWhenBlocked()) {
+        return;
+      }
       var chosen = _rows.Where(r => r.Replace && r.Checked.Replacement != null).Select(r => r.Checked).ToList();
       if (chosen.Count == 0) {
         return;
@@ -445,6 +479,9 @@ namespace JLCeebs {
     // ---------------------------------------------------------------------------------------------
 
     private void Export() {
+      if (RefuseWhenBlocked()) {
+        return;
+      }
       if (_project.Placements == null) {
         Info(_project.Notes.FirstOrDefault(n => n.Contains("pick-and-place")) ??
              "The project has no PCB, so no pick-and-place file can be made.");
@@ -528,6 +565,15 @@ namespace JLCeebs {
     // ---------------------------------------------------------------------------------------------
     // Helpers
     // ---------------------------------------------------------------------------------------------
+
+    /// <summary>Says why and returns true when the designators or the compiled design are not safe to use.</summary>
+    private bool RefuseWhenBlocked() {
+      if (_blocking.Count == 0) {
+        return false;
+      }
+      Error("Nothing was exported or replaced:\n" + string.Join("\n", _blocking.Select(b => "  • " + b)));
+      return true;
+    }
 
     private void SetBusy(bool busy, string text) {
       foreach (var button in new[] { _refresh, _find, _replace, _export }) {

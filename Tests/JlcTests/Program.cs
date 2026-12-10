@@ -488,5 +488,48 @@ Check("obround length", Math.Abs(oval.Max(p => p.X) - 1.5) < 0.01 && Math.Abs(ov
 var round = PolygonPads.Outline(new PadGeometry { Shape = "ELLIPSE", XSize = 1, YSize = 1 });
 Check("round pad covers its circle", Enumerable.Range(0, 360).All(a => PolygonPads.Contains(round, 0.5 * Math.Cos(a * Math.PI / 180), 0.5 * Math.Sin(a * Math.PI / 180))));
 
+// Designator check: JLCPCB matches the BOM and the pick-and-place file by designator.
+PlacedPart Part(string d, string lcsc = "C25744", string lib = "RES_10k", string fp = "R0402") =>
+    new() { Designator = d, Lcsc = lcsc, LibReference = lib, Footprint = fp, Comment = "10k" };
+Check("designators ok", DesignatorCheck.Problems(new[] { Part("R1"), Part("R2") },
+                                                 new[] { new Placement { Designator = "R1" }, new Placement { Designator = "R2" } }).Count == 0);
+var unannotatedProblems = DesignatorCheck.Problems(new[] { Part("R?"), Part("R?"), Part("C?", "C1525") }, null);
+Check("unannotated refused", unannotatedProblems.Count == 1 && unannotatedProblems[0].Contains("3 schematic part(s) are not annotated"),
+      string.Join(" | ", unannotatedProblems));
+Check("unannotated multi-part refused", DesignatorCheck.Problems(new[] { Part("U?A") }, null).Count == 1);
+Check("blank designator refused", DesignatorCheck.Problems(new[] { Part(" ") }, null).Count == 1);
+Check("two parts one designator refused",
+      DesignatorCheck.Problems(new[] { Part("R1"), Part("R1", "C25900", "RES_4k7") }, null).Any(p => p.Contains("R1")));
+Check("same designator, same part (multi-part on two sheets) ok",
+      DesignatorCheck.Problems(new[] { Part("U1", "C2830320", "MOSFET_2N", "SOT-23-6"), Part("U1", "C2830320", "MOSFET_2N", "SOT-23-6") }, null).Count == 0);
+Check("designator case-insensitive clash", DesignatorCheck.Problems(new[] { Part("r1"), Part("R1", "C1525", "CAP") }, null).Count == 1);
+Check("not fitted ignored", DesignatorCheck.Problems(new[] { new PlacedPart { Designator = "R?", Fitted = false } }, null).Count == 0);
+Check("pcb unannotated refused",
+      DesignatorCheck.Problems(new[] { Part("R1") }, new[] { new Placement { Designator = "R?" } }).Any(p => p.Contains("PCB component(s) are not annotated")));
+Check("pcb duplicate refused",
+      DesignatorCheck.Problems(new[] { Part("R1") }, new[] { new Placement { Designator = "R1" }, new Placement { Designator = "R1" } })
+                    .Any(p => p.Contains("more than once on the PCB")));
+Check("pcb blank refused", DesignatorCheck.Problems(new[] { Part("R1") }, new[] { new Placement { Designator = "" } }).Count == 1);
+Check("no pcb ok", DesignatorCheck.Problems(new[] { Part("R1") }, null).Count == 0);
+var manyUnannotated = Enumerable.Range(1, 40).Select(i => Part("R?")).ToList();
+Check("long list shortened", DesignatorCheck.Problems(manyUnannotated, null)[0].Length < 300);
+
+// Replacing a passive placed from another library (the original EasyEDA Loader's).
+var twoPins = new[] { "1:1:1", "1:2:2" };
+Check("foreign resistor ok", ForeignPartRule.Problem("_TEMPLATE_RES", "1=1;2=2", twoPins, twoPins, new[] { "1:2:2", "1:1:1" }, 1) == null);
+Check("foreign map order/spaces ok", ForeignPartRule.Problem("_TEMPLATE_CAP", "2=2; 1=1", twoPins, twoPins, twoPins, 0) == null);
+Check("foreign polar cap refused", ForeignPartRule.Problem("_TEMPLATE_CAP_POL", "+=1;-=2", twoPins, twoPins, twoPins, 1) != null);
+Check("foreign diode refused", ForeignPartRule.Problem("_TEMPLATE_DIODE", "A=2;K=1", twoPins, twoPins, twoPins, 1) != null);
+Check("foreign no template refused", ForeignPartRule.Problem(null, "1=1;2=2", twoPins, twoPins, twoPins, 1) != null);
+Check("foreign swapped map refused", ForeignPartRule.Problem("_TEMPLATE_RES", "1=2;2=1", twoPins, twoPins, twoPins, 1) != null);
+Check("foreign stacked pads refused", ForeignPartRule.Problem("_TEMPLATE_IND", "1=1,3;2=2", twoPins, twoPins, twoPins, 1) != null);
+Check("foreign multi-part refused", ForeignPartRule.Problem("_TEMPLATE_RES", "1=1;2=2", twoPins, twoPins, twoPins, 2) != null);
+Check("foreign diode-like source refused",
+      ForeignPartRule.Problem("_TEMPLATE_RES", "1=1;2=2", new[] { "1:1:C", "1:2:A" }, twoPins, twoPins, 1) != null);
+Check("foreign edited on sheet refused",
+      ForeignPartRule.Problem("_TEMPLATE_RES", "1=1;2=2", twoPins, new[] { "1:1:1", "1:2:2", "1:3:3" }, twoPins, 1) != null);
+Check("foreign new part pins refused", ForeignPartRule.Problem("_TEMPLATE_FB", "1=1;2=2", twoPins, twoPins, new[] { "1:1:1" }, 1) != null);
+Check("foreign null pins refused", ForeignPartRule.Problem("_TEMPLATE_RES", "1=1;2=2", null, twoPins, twoPins, 1) != null);
+
 Console.WriteLine($"{passes} passed, {failures} failed");
 return failures == 0 ? 0 : 1;

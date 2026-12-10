@@ -19,6 +19,9 @@ namespace JLCeebs {
 
     /// <summary>False for parts not fitted in the current variant or excluded from the BOM.</summary>
     public bool Fitted { get; set; } = true;
+
+    /// <summary>The unique IDs of the schematic part(s) this part was compiled from.</summary>
+    public List<string> UniqueIds { get; } = new List<string>();
   }
 
   /// <summary>One BOM line: every fitted part with the same LCSC number (or the same comment and footprint).</summary>

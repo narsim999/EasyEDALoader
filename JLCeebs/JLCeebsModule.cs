@@ -43,6 +43,13 @@ namespace JLCeebs {
           });
     }
 
+    /// <summary>
+    /// Library parts created in this Altium session. Altium's place command does not find a part
+    /// added to a library after Altium started (it silently places nothing, even after the library
+    /// is installed again), so these are placed by a click instead.
+    /// </summary>
+    private static readonly HashSet<string> AddedThisSession = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
     private void Run(IServerDocumentView context, ref string parameters) {
       var client = AltiumApi.GlobalVars.Client;
       var startView = client.GetCurrentView();
@@ -71,6 +78,7 @@ namespace JLCeebs {
       }
 
       var summary = new ComponentImporter(settings).Import(window.SelectedComponents);
+      AddedThisSession.UnionWith(summary.AddedLibReferences);
 
       if (window.CloseDocuments) {
         // Closing happens before placement so the schematic is the active document.
@@ -181,6 +189,7 @@ namespace JLCeebs {
 
       var client = AltiumApi.GlobalVars.Client;
       var summary = new ComponentImporter(settings).Import(window.Selections);
+      AddedThisSession.UnionWith(summary.AddedLibReferences);
       var outcome = SchematicSwapper.Apply(settings, project.ProjectPath, window.Swaps, summary.LibReferences);
       if (outcome.ChangedSheets.Count > 0) {
         client.ShowDocument(client.GetDocumentByPath(outcome.ChangedSheets[0]));
@@ -192,8 +201,9 @@ namespace JLCeebs {
         outcome.Done.ForEach(d => text.AppendLine("  • " + d));
         text.AppendLine();
         text.AppendLine($"Changed sheets (not saved): {string.Join(", ", outcome.ChangedSheets.Select(System.IO.Path.GetFileName))}. " +
-                        "Check them and save, or close them without saving to undo. Then run Design » Update PCB " +
-                        "to apply the new footprints.");
+                        "Check them; to undo, close them without saving. To keep the change: save them, then close " +
+                        "and reopen them (Altium only reads the new part numbers again then), and only then run " +
+                        "Design » Update PCB and the project check. Until they are reopened the check refuses to export.");
         text.AppendLine();
       }
       if (outcome.Refused.Count > 0) {
@@ -241,6 +251,12 @@ namespace JLCeebs {
         PlaceByClick(settings, libReference);
         return;
       }
+      if (AddedThisSession.Contains(libReference)) {
+        Log.Info($"{libReference} was added to the library in this Altium session, which Altium's place command " +
+                 "cannot see yet: asking for a location instead.");
+        PlaceByClick(settings, libReference);
+        return;
+      }
       string parameters = $"LibReference={libReference}|Library={settings.SchLibPath}|Orientation=0";
       // Start Altium's own placement just after this command has returned, so it runs in the
       // sheet's normal interactive state.
@@ -271,9 +287,17 @@ namespace JLCeebs {
       if (!sheet.ChooseLocationInteractively(ref location, $"Click to place {libReference}")) {
         return;
       }
-      sheet.AddSchObject(component);
+      // The library link, as Altium's own place command sets it: Replace and Update From Libraries need it.
+      component.SetState_SourceLibraryName(System.IO.Path.GetFileName(settings.SchLibPath));
+      component.SetState_LibraryPath(settings.SchLibPath);
       component.MoveToXY(location.X, location.Y);
       component.SetState_Orientation(TRotationBy90.eRotate0);
+      sheet.RegisterSchObjectInContainer(component);
+      // Without this message the part is drawn but Altium's compiler, annotation and undo do not
+      // know it until the sheet is saved and opened again.
+      AltiumApi.GlobalVars.SCHServer.GetState_RobotManager()?.SendMessage(
+          sheet, null, (ushort)SCHConstant.SCHMPrimitiveRegistration, component);
+      Log.Info($"Placed {libReference} by a click in '{sheet.GetState_DocumentName()}'.");
       sheet.GraphicallyInvalidate();
     }
 

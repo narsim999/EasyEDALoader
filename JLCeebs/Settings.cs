@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Newtonsoft.Json;
 
 namespace JLCeebs {
@@ -55,6 +56,27 @@ namespace JLCeebs {
 
     /// <summary>The search window's filter choices, kept between openings (filter name → values).</summary>
     public Dictionary<string, List<string>> SearchFilters { get; set; } = new Dictionary<string, List<string>>();
+
+    /// <summary>
+    /// Other schematic libraries whose passives the project check may replace (full paths). Not set:
+    /// the original EasyEDA Loader's library, Documents\AltiumEE\EasyEDA.schlib. Parts placed from
+    /// these must still pass <see cref="ForeignPartRule"/>.
+    /// </summary>
+    public List<string> ReplaceableLibraries { get; set; }
+
+    [JsonIgnore]
+    public IReadOnlyList<string> ReplaceableLibraryPaths =>
+        ReplaceableLibraries ?? new List<string> {
+          Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "AltiumEE", "EasyEDA.schlib"),
+        };
+
+    /// <summary>The library a placed part may be replaced from: the plugin's own or a listed one.</summary>
+    public bool IsReplaceableSource(string sourceLibraryName) {
+      string name = Path.GetFileName(sourceLibraryName ?? "");
+      return name.Length > 0 &&
+             (string.Equals(name, SchLibName, StringComparison.OrdinalIgnoreCase) ||
+              ReplaceableLibraryPaths.Any(p => string.Equals(Path.GetFileName(p), name, StringComparison.OrdinalIgnoreCase)));
+    }
 
     /// <summary>Whether the search window was maximized when last closed.</summary>
     public bool WindowMaximized { get; set; }

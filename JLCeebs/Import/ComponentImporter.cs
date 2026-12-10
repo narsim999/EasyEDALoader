@@ -27,6 +27,9 @@ namespace JLCeebs {
     public List<string> Notes { get; } = new List<string>();
     public string LastLibReference { get; set; }
 
+    /// <summary>The library parts created by this import (not those found already in the library).</summary>
+    public List<string> AddedLibReferences { get; } = new List<string>();
+
     /// <summary>The library part for each LCSC number added or found already in the library.</summary>
     public Dictionary<string, string> LibReferences { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
   }
@@ -110,6 +113,7 @@ namespace JLCeebs {
             summary.LibReferences[facts.LcscCode] = libRef;
           }
           summary.Added.Add($"{facts.LcscCode} → {libRef}");
+          summary.AddedLibReferences.Add(libRef);
           summary.LastLibReference = libRef;
         } catch (Exception ex) {
           ImportLog.Write($"Import of {label}", ex);

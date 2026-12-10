@@ -73,19 +73,20 @@ namespace JLCeebs {
             }
             targets.AddRange(found);
           }
-          problem ??= Preconditions(settings, schLib, targets.Select(t => t.Component).ToList(), request, newRef);
+          var sources = new Dictionary<ISch_Component, ISch_Component>();
+          problem ??= Preconditions(settings, schLib, targets.Select(t => t.Component).ToList(), request, newRef, sources);
           if (problem != null) {
             outcome.Refused.Add($"{label}: {problem}");
             continue;
           }
           var newPart = schLib.GetState_SchComponentByLibRef(newRef);
-          var oldPart = schLib.GetState_SchComponentByLibRef(targets[0].Component.GetState_LibReference());
           var snapshots = targets.Select(t => Snapshot.Take(t.Component)).ToList();
           try {
             foreach (var (component, _) in targets) {
-              Change(component, oldPart, newPart, newRef, settings.PcbLibPath);
+              Change(component, sources[component], newPart, newRef, settings);
             }
-            problem = targets.Select(t => Verify(t.Component, newPart, newRef, snapshots)).FirstOrDefault(p => p != null);
+            problem = targets.Select(t => Verify(t.Component, newPart, newRef, snapshots, settings, request))
+                             .FirstOrDefault(p => p != null);
           } catch (Exception ex) {
             problem = ex.Message;
           }
@@ -115,70 +116,114 @@ namespace JLCeebs {
     // Checks
     // ---------------------------------------------------------------------------------------------
 
-    /// <summary>Everything that must hold before a line is changed, or the reason it does not.</summary>
+    /// <summary>
+    /// Everything that must hold before a line is changed, or the reason it does not. Fills
+    /// <paramref name="sources"/> with the library part each placed part came from.
+    /// </summary>
     private static string Preconditions(Settings settings, ISch_Lib schLib, List<ISch_Component> targets,
-                                        SwapRequest request, string newRef) {
+                                        SwapRequest request, string newRef, Dictionary<ISch_Component, ISch_Component> sources) {
       if (targets.Count == 0) {
         return "no placed parts";
       }
-      string oldRef = targets[0].GetState_LibReference();
-      foreach (var component in targets) {
-        if (!string.Equals(Path.GetFileName(component.GetState_SourceLibraryName() ?? ""), settings.SchLibName,
-                           StringComparison.OrdinalIgnoreCase)) {
-          return $"{Designator(component)} was not placed from {settings.SchLibName}";
-        }
-        if (!string.Equals(component.GetState_LibReference(), oldRef, StringComparison.Ordinal)) {
-          return "the parts of this line come from different library parts";
-        }
-        string lcsc = Parameter(component, LcscParameter);
-        if (!string.Equals(lcsc, request.Old.LcscCode, StringComparison.OrdinalIgnoreCase)) {
-          return $"{Designator(component)} has LCSC number {lcsc ?? "(none)"}, not {request.Old.LcscCode}";
-        }
-      }
-      var oldPart = schLib.GetState_SchComponentByLibRef(oldRef);
       var newPart = schLib.GetState_SchComponentByLibRef(newRef);
-      if (oldPart == null || newPart == null) {
-        return $"{(oldPart == null ? oldRef : newRef)} is not in {settings.SchLibName}";
+      if (newPart == null) {
+        return $"{newRef} is not in {settings.SchLibName}";
       }
       if (!string.Equals(Parameter(newPart, LcscParameter), request.New.LcscCode, StringComparison.OrdinalIgnoreCase)) {
         return $"library part {newRef} is not {request.New.LcscCode}";
       }
-      // The same template and pin map mean the same symbol and the same pin-to-pad connections.
-      string oldTemplate = Parameter(oldPart, SymbolTemplates.TemplateParameter);
-      string oldMap = Parameter(oldPart, SymbolTemplates.PinMapParameter);
-      if (string.IsNullOrEmpty(oldTemplate) || string.IsNullOrEmpty(oldMap)) {
-        return $"{oldRef} was not drawn from a template";
-      }
-      if (!string.Equals(oldTemplate, Parameter(newPart, SymbolTemplates.TemplateParameter), StringComparison.Ordinal) ||
-          !string.Equals(PinAssignment.Parse(oldMap).Format(),
-                         PinAssignment.Parse(Parameter(newPart, SymbolTemplates.PinMapParameter) ?? "").Format(),
-                         StringComparison.Ordinal)) {
-        return $"{newRef} is not drawn from the same template with the same pin map as {oldRef}";
-      }
-      var libraryPins = Pins(oldPart);
-      if (!libraryPins.SequenceEqual(Pins(newPart))) {
-        return $"{newRef} and {oldRef} have different pins";
-      }
+      var newPins = Pins(newPart);
+      var loaded = new Dictionary<string, ISch_Component>(StringComparer.OrdinalIgnoreCase);
       foreach (var component in targets) {
-        if (!Pins(component).SequenceEqual(libraryPins)) {
-          return $"{Designator(component)} has different pins from its library part (edited on the sheet?)";
+        string d = Designator(component);
+        string lcsc = PlacedLcsc(component);
+        if (!string.Equals(lcsc, request.Old.LcscCode, StringComparison.OrdinalIgnoreCase)) {
+          return $"{d} has LCSC number {lcsc ?? "(none)"}, not {request.Old.LcscCode}";
         }
+        string sourceName = Path.GetFileName(component.GetState_SourceLibraryName() ?? "");
+        string oldRef = component.GetState_LibReference();
+        bool ours = string.Equals(sourceName, settings.SchLibName, StringComparison.OrdinalIgnoreCase);
+        ISch_Component oldPart;
+        if (ours) {
+          oldPart = schLib.GetState_SchComponentByLibRef(oldRef);
+          if (oldPart == null) {
+            return $"{oldRef} is not in {settings.SchLibName}";
+          }
+          // The same template and pin map mean the same symbol and the same pin-to-pad connections.
+          string oldTemplate = Parameter(oldPart, SymbolTemplates.TemplateParameter);
+          string oldMap = Parameter(oldPart, SymbolTemplates.PinMapParameter);
+          if (string.IsNullOrEmpty(oldTemplate) || string.IsNullOrEmpty(oldMap)) {
+            return $"{oldRef} was not drawn from a template";
+          }
+          if (!string.Equals(oldTemplate, Parameter(newPart, SymbolTemplates.TemplateParameter), StringComparison.Ordinal) ||
+              !string.Equals(PinAssignment.Parse(oldMap).Format(),
+                             PinAssignment.Parse(Parameter(newPart, SymbolTemplates.PinMapParameter) ?? "").Format(),
+                             StringComparison.Ordinal)) {
+            return $"{newRef} is not drawn from the same template with the same pin map as {oldRef}";
+          }
+          if (!Pins(oldPart).SequenceEqual(newPins)) {
+            return $"{newRef} and {oldRef} have different pins";
+          }
+          if (!Pins(component).SequenceEqual(Pins(oldPart))) {
+            return $"{d} has different pins from its library part (edited on the sheet?)";
+          }
+        } else {
+          // A part from another library (the original EasyEDA Loader's): only a plain two-pin,
+          // non-polar part, read from the library it came from.
+          string path = settings.ReplaceableLibraryPaths.FirstOrDefault(
+              p => string.Equals(Path.GetFileName(p), sourceName, StringComparison.OrdinalIgnoreCase));
+          if (path == null || sourceName.Length == 0) {
+            return $"{d} was not placed from {settings.SchLibName} or a library listed in ReplaceableLibraries";
+          }
+          if (!File.Exists(path)) {
+            return $"{d} came from {sourceName}, but {path} was not found";
+          }
+          string key = path + "|" + oldRef;
+          if (!loaded.TryGetValue(key, out oldPart)) {
+            oldPart = AltiumApi.GlobalVars.SCHServer.LoadComponentFromLibrary(oldRef, path);
+            loaded[key] = oldPart;
+          }
+          if (oldPart == null) {
+            return $"{oldRef} (the library part of {d}) is not in {path}";
+          }
+          string rule = ForeignPartRule.Problem(Parameter(newPart, SymbolTemplates.TemplateParameter),
+                                                Parameter(newPart, SymbolTemplates.PinMapParameter),
+                                                Pins(oldPart), Pins(component), newPins,
+                                                component.GetState_PartCountNoPart0());
+          if (rule != null) {
+            return $"{d}: {rule}";
+          }
+        }
+        if (PadMapping.FootprintModel(component) == null) {
+          return $"{d} has no footprint model to update";
+        }
+        sources[component] = oldPart;
       }
       var model = PadMapping.FootprintModel(newPart);
       if (model == null || string.IsNullOrEmpty(model.GetState_ModelName())) {
         return $"{newRef} has no footprint";
       }
-      if (targets.Any(t => PadMapping.FootprintModel(t) == null)) {
-        return "a placed part has no footprint model to update";
-      }
       return null;
     }
 
     /// <summary>Reads back one changed part; null when it is exactly as intended.</summary>
-    private static string Verify(ISch_Component component, ISch_Component newPart, string newRef, List<Snapshot> before) {
+    private static string Verify(ISch_Component component, ISch_Component newPart, string newRef, List<Snapshot> before,
+                                 Settings settings, SwapRequest request) {
       string d = Designator(component);
       if (component.GetState_LibReference() != newRef || component.GetState_DesignItemId() != newRef) {
         return $"{d}: the library link did not change";
+      }
+      if (!string.Equals(Path.GetFileName(component.GetState_SourceLibraryName() ?? ""), settings.SchLibName,
+                         StringComparison.OrdinalIgnoreCase)) {
+        return $"{d}: the source library did not change to {settings.SchLibName}";
+      }
+      if (!string.Equals(PlacedLcsc(component), request.New.LcscCode, StringComparison.OrdinalIgnoreCase)) {
+        return $"{d}: its LCSC number is {PlacedLcsc(component) ?? "(none)"}, not {request.New.LcscCode}";
+      }
+      var stale = Parameters(component).FirstOrDefault(
+          p => string.Equals((p.Value ?? "").Trim(), request.Old.LcscCode, StringComparison.OrdinalIgnoreCase));
+      if (stale.Name != null) {
+        return $"{d}: parameter {stale.Name} still holds the old part {request.Old.LcscCode}";
       }
       foreach (var (name, value) in Parameters(newPart)) {
         if (Parameter(component, name) != value) {
@@ -202,9 +247,28 @@ namespace JLCeebs {
     // ---------------------------------------------------------------------------------------------
 
     private static void Change(ISch_Component component, ISch_Component oldPart, ISch_Component newPart, string newRef,
-                               string pcbLibPath) {
+                               Settings settings) {
+      // Altium's compiled data only follows changes it is told about.
+      var robots = AltiumApi.GlobalVars.SCHServer.GetState_RobotManager();
+      robots?.SendMessage(component, null, (ushort)SCHConstant.SCHMBeginModify, null);
+      try {
+        ChangeData(component, oldPart, newPart, newRef, settings, robots);
+      } finally {
+        robots?.SendMessage(component, null, (ushort)SCHConstant.SCHMEndModify, null);
+      }
+    }
+
+    private static void ChangeData(ISch_Component component, ISch_Component oldPart, ISch_Component newPart, string newRef,
+                                   Settings settings, ISch_RobotManager robots) {
+      string pcbLibPath = settings.PcbLibPath;
       component.SetState_LibReference(newRef);
       component.SetState_DesignItemId(newRef);
+      if (!string.Equals(Path.GetFileName(component.GetState_SourceLibraryName() ?? ""), Path.GetFileName(settings.SchLibPath),
+                         StringComparison.OrdinalIgnoreCase)) {
+        // A part from another library now belongs to the plugin's library.
+        component.SetState_SourceLibraryName(Path.GetFileName(settings.SchLibPath));
+        component.SetState_LibraryPath(settings.SchLibPath);
+      }
       component.SetState_ComponentDescription(newPart.GetState_ComponentDescription());
       string comment = newPart.GetState_SchComment()?.GetState_Text();
       if (comment != null) {
@@ -217,9 +281,15 @@ namespace JLCeebs {
       foreach (var (name, value) in newParameters) {
         var parameter = component.GetState_SchParameterByName(name);
         if (parameter != null) {
+          robots?.SendMessage(parameter, null, (ushort)SCHConstant.SCHMBeginModify, null);
           parameter.SetState_Text(value);
+          robots?.SendMessage(parameter, null, (ushort)SCHConstant.SCHMEndModify, null);
         } else {
           EESCH.AddParameter(component, name, value);
+          var added = component.GetState_SchParameterByName(name);
+          if (added != null) {
+            robots?.SendMessage(component, null, (ushort)SCHConstant.SCHMPrimitiveRegistration, added);
+          }
         }
       }
       foreach (var (name, _) in Parameters(oldPart)) {
@@ -241,7 +311,7 @@ namespace JLCeebs {
     private sealed class Snapshot {
       public ISch_Component Component { get; private set; }
       public List<string> Pins { get; private set; }
-      private string _libReference, _designItemId, _description, _comment, _modelName, _map;
+      private string _libReference, _designItemId, _description, _comment, _modelName, _map, _sourceLibrary, _libraryPath;
       private List<(string Name, string Value, bool Hidden, bool ShowName)> _parameters;
       private List<(string Entity, string Location, string Kind)> _links;
 
@@ -252,6 +322,8 @@ namespace JLCeebs {
           Pins = SchematicSwapper.Pins(c),
           _libReference = c.GetState_LibReference(),
           _designItemId = c.GetState_DesignItemId(),
+          _sourceLibrary = c.GetState_SourceLibraryName(),
+          _libraryPath = c.GetState_LibraryPath(),
           _description = c.GetState_ComponentDescription(),
           _comment = c.GetState_SchComment()?.GetState_Text(),
           _modelName = model?.GetState_ModelName(),
@@ -272,6 +344,8 @@ namespace JLCeebs {
           var c = Component;
           c.SetState_LibReference(_libReference);
           c.SetState_DesignItemId(_designItemId);
+          c.SetState_SourceLibraryName(_sourceLibrary);
+          c.SetState_LibraryPath(_libraryPath);
           c.SetState_ComponentDescription(_description);
           if (_comment != null) {
             c.GetState_SchComment()?.SetState_Text(_comment);
@@ -311,7 +385,7 @@ namespace JLCeebs {
     // ---------------------------------------------------------------------------------------------
 
     /// <summary>The project's schematic sheets, opened if needed.</summary>
-    private static List<(ISch_Document Sheet, string Path)> OpenSheets(string projectPath) {
+    internal static List<(ISch_Document Sheet, string Path)> OpenSheets(string projectPath) {
       var project = ProjectReader.FindProject(projectPath);
       if (project == null) {
         throw new InvalidOperationException($"{Path.GetFileName(projectPath)} is no longer open.");
@@ -338,7 +412,7 @@ namespace JLCeebs {
       return sheets;
     }
 
-    private static List<ISch_Component> SheetComponents(ISch_Document sheet) {
+    internal static List<ISch_Component> SheetComponents(ISch_Document sheet) {
       var list = new List<ISch_Component>();
       var iterator = sheet.SchIterator_Create();
       try {
@@ -360,6 +434,11 @@ namespace JLCeebs {
     private static IEnumerable<(string Name, string Value)> Parameters(ISch_Component component) =>
         ParameterObjects(component).Select(p => (Name: p.GetState_Name(), Value: p.GetState_Text()))
                                    .Where(p => !string.IsNullOrEmpty(p.Name));
+
+    /// <summary>The LCSC number on a placed part, by the same parameter rules as the project check.</summary>
+    internal static string PlacedLcsc(ISch_Component component) =>
+        ProjectReader.LcscParameters.Select(n => Parameter(component, n))
+                                    .FirstOrDefault(v => v != null && ProjectReader.LcscCode.IsMatch(v));
 
     private static string Parameter(ISch_Component component, string name) =>
         component.GetState_SchParameterByName(name)?.GetState_Text()?.Trim();

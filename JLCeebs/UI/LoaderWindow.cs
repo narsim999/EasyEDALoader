@@ -744,6 +744,13 @@ namespace JLCeebs {
         PageSize = PageSize,
       };
       var page = await Task.Run(() => _jlcpcb.SearchAsync(search, token), token);
+      if (isCode) {
+        // The part number itself is shown whatever its stock or class; the other parts that merely
+        // mention it still follow the In stock and Basic parts only boxes.
+        page.Parts.RemoveAll(p => !string.Equals(p.LcscCode, keyword, StringComparison.OrdinalIgnoreCase) &&
+                                  ((InStockOnly && p.Stock <= 0) || (BasicOnly && !p.IsBasic)));
+        page.Total = page.Parts.Count;
+      }
       if (page.Parts.Count > 0) {
         // An exact LCSC or MPN match goes first.
         var rows = PassiveSpecs.Order(page.Parts, search.Sort)

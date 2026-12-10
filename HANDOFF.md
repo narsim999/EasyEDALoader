@@ -1,4 +1,4 @@
-# JLCeebs handoff (10 Dec 2026, evening update)
+# JLCeebs handoff (10 Dec 2026, late-night update)
 
 Branch `jlc-workflow` (not merged to `main`). Plugin source is in `JLCeebs/`, installer in
 `Installer/`, tests in `Tests/`. User rule: anything that cannot be guaranteed correct must not
@@ -12,10 +12,60 @@ be in the program; a wrong symbol/footprint link can short a whole PCB.
 - Deliberately NOT renamed: library folder `Documents\AltiumEEPlus` and files
   `EasyEDAPlus.SchLib/.PcbLib` (placed parts link to them; a rename needs a tested migration),
   and the GitHub repository name.
-- Unit tests: `Tests/JlcTests` 252 pass, `Tests/PinTests` pass.
+- Unit tests: `Tests/JlcTests` 277 pass, `Tests/PinTests` pass.
 - Determinism pass started with .NET analyzers (`-p:EnableNETAnalyzers=true -p:AnalysisLevel=latest
   -p:AnalysisMode=All`). Done: fixed tie-break in `PassiveSwap.Best` (LCSC code), invariant
   integer parse in `BomFile`. Parsing/formatting of values already uses InvariantCulture.
+
+## Late-night session, 10 Dec (code NOT committed yet; DLL copied straight into Extensions\JLCeebs)
+Live tests on 9f82d06 (installed 21:46):
+- PASS install bug: two adds (C17414, C25804), no "Installed" line; Escape after each.
+- PASS My Library: list (16), photos (JLC's 96 px ruler shots), category/search filters, Get live
+  stock, In stock (fetches live stock first), Place (old parts), category remembered.
+- EXPLAINED "In stock shows 0-stock rows": a search for an exact LCSC code switches the filters off
+  for the whole search. Fixed: the code itself is always shown, other rows follow the boxes.
+- verify.py: 2 FAILs, both already in the Dec 9 17:35 History copy (older builds): C25744 had its
+  two pins doubled; C19632011 had no template. User chose re-import: both deleted in the SCH
+  Library panel and re-added; verify.py now 0 failed (4 SKIP: no EasyEDA reference data offline).
+- BMS is an Altium 365 managed project. Test copy, with the user's OK:
+  `C:\Users\Public\Documents\Altium\BMS_JLCeebsCopy` (no .git, ManagedProjectGUID/VaultGUID
+  blanked, project renamed). Only the copy is annotated/changed; originals untouched.
+SAFETY BUGS found and fixed (live-verified on the copy):
+1. Unannotated designators exported: 30 CPL rows "C?" against one BOM line each. New
+   `Jlc/DesignatorCheck.cs` (unit tested): unannotated, blank or clashing designators on the
+   sheets or the PCB switch Export/Find/Replace off with a red banner.
+2. Parts silently missing: BMS has 8 top-level sheets with net scope "Hierarchical", so Altium
+   compiles only BMS_BUCK; the check saw 55 of 177 parts. `ProjectReader.CheckCoverage` reads every
+   sheet (SCH API, by unique ID) and blocks when a part is not in the compiled design. Log:
+   "Project check of X: N compiled, M on the sheets, K not in the compiled design". The user's real
+   BMS project has this problem too (Altium itself only compiles BMS_BUCK); copy set to Global scope.
+3. Compiled data stale after Replace: parameters set through the API do not reach Altium's
+   compiled data (robot BeginModify/EndModify messages did not help), even after Save; only
+   close+reopen (or restart) does. BOM still had the old LCSC. `CompareWithSheets` now blocks when
+   the compiled LCSC/footprint differ from the sheet; the Replace message says to save, close and
+   reopen before Update PCB. Verified: block shown, cleared after reopen.
+OTHER FIXES / FINDINGS
+- New parts cannot be placed on the cursor in the Altium session that added them
+  (IntegratedLibrary:PlaceLibraryComponent silently does nothing; uninstall+install did not help;
+  parts from earlier sessions place fine). They are now placed by a click (logged). Click placement
+  now sets the library link (was "*", so Replace refused it). Still OPEN: a click-placed part is not
+  in the compiled design until the sheet is reopened (RobotManager PrimitiveRegistration and
+  RegisterSchObjectInContainer: second one not yet live-tested); the coverage check blocks export.
+- Replace now also accepts passives from the original EasyEDA Loader library (user request):
+  setting `ReplaceableLibraries` (default Documents\AltiumEE\EasyEDA.schlib). Such a part must pass
+  `Jlc/ForeignPartRule.cs` (unit tested): non-polar template (RES/CAP/IND/FB), map 1=1;2=2, exactly
+  pins 1:"1" and 2:"2" in its own library part, on the sheet and in the new part, single-part.
+  The library link moves to EasyEDAPlus.SchLib; the old library's parameters are removed, the
+  user's own kept; read-back refuses if any parameter still holds the old LCSC. Live: BMS 41 lines
+  eligible, 7 replacements found, C2,C4 C106200 → C1546 done, saved file checked, ECO and export OK.
+  The placed symbol keeps EasyEDA's drawing until Update From Libraries (pins identical).
+- Export on the copy after the fixes: BOM 58 lines/159 designators = CPL 159, all matched.
+- JLCPCB upload NOT done: the copy's PCB has ~100 parts piled off the board (added by ECO), so the
+  preview would be meaningless. Do it on a finished board.
+- Built on Linux (dotnet 8.0.428, refs from NuGet, Altium DLLs staged from AD26). Latest installer:
+  `Documents\EasyEDALoader\JLCeebs-Setup-safety-fixes.exe` (its DLL has one more message change than
+  the DLL now in Extensions). Backup of the 21:46 install: `Documents\EasyEDALoader\backup-21-46-install`.
+- Library now also has RES_7.5k (C137934), RES_15k (C114761), RES_15k_C25756, RES_33k (C138003).
 
 ## Live test results, 10 Dec evening (Altium AD26, installer built from 0c2fdec)
 - PASS install: one "JLCeebs" menu, old `EasyEDA-Loader-Plus` registry item gone. Its folder still
@@ -37,7 +87,8 @@ be in the program; a wrong symbol/footprint link can short a whole PCB.
 
 ## Still to do, in priority order
 1. Live Altium tests not yet run (user: testing comes before everything else):
-   - re-run add twice with the new installer and confirm the install bug is gone;
+   - run the installer above with Altium closed; confirm click placement of a NEW part is compiled
+     at once (annotate sees it); if not, keep the coverage block and document it;
    - My Library tab: list, filters, Place; photos; tick-list filters; filters remembered;
    - Check Project with JLCPCB; Find Basic replacements + Replace on a COPY of a project,
      then Update PCB; Export JLCPCB BOM/CPL and upload to JLCPCB's preview;

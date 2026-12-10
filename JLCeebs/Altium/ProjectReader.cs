@@ -21,6 +21,9 @@ namespace JLCeebs {
     /// <summary>Components on the PCB, or null when the project has no PCB.</summary>
     public List<Placement> Placements { get; set; }
     public List<string> Notes { get; } = new List<string>();
+
+    /// <summary>Faults that make the BOM unsafe to export (parts left out of the compiled design).</summary>
+    public List<string> Blocking { get; } = new List<string>();
   }
 
   /// <summary>
@@ -30,11 +33,11 @@ namespace JLCeebs {
   public static class ProjectReader {
     // Parameters that may hold the LCSC number, most specific first. Only a value that looks like
     // an LCSC number (C followed by digits) is used.
-    private static readonly string[] LcscParameters = {
+    internal static readonly string[] LcscParameters = {
       "LCSC Part #", "LCSC", "LCSC Part", "LCSC Part Number", "JLCPCB Part #", "JLCPCB Part", "Supplier Part",
     };
     private static readonly string[] MpnParameters = { "Manufacturer Part Number", "Manufacturer Part", "MPN" };
-    private static readonly Regex LcscCode = new Regex(@"^C\d{2,}$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    internal static readonly Regex LcscCode = new Regex(@"^C\d{2,}$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     public static ProjectData Read(Settings settings) {
       var project = AltiumApi.GlobalVars.Workspace?.DM_FocusedProject();
@@ -53,6 +56,7 @@ namespace JLCeebs {
         Folder = Path.GetDirectoryName(projectPath),
       };
       ReadParts(project, flattened, data);
+      CheckCoverage(project, flattened, data);
       ReadPlacements(project, settings, data);
       return data;
     }
@@ -101,12 +105,128 @@ namespace JLCeebs {
           LibReference = component.DM_LibraryReference(),
           SourceLibrary = component.DM_SourceLibraryName(),
         };
+        part.UniqueIds.AddRange(UniqueIds(component));
         ApplyVariant(variant, component, part, data);
         data.Parts.Add(part);
       }
       if (skipped > 0) {
         data.Notes.Add($"{skipped} mechanical, graphical, net-tie or no-BOM component(s) left out.");
       }
+    }
+
+    /// <summary>
+    /// Altium compiles one hierarchy. A sheet outside it (a second top-level sheet, say) is left
+    /// out of the compiled design, and its parts would be missing from the BOM with no warning.
+    /// So every standard part on every schematic sheet of the project must be in the compiled
+    /// design, matched by its unique ID; any that is not blocks the export.
+    /// </summary>
+    private static void CheckCoverage(IProject project, IDocument flattened, ProjectData data) {
+      var compiled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+      for (int i = 0; i < flattened.DM_ComponentCount(); ++i) {
+        foreach (string id in UniqueIds(flattened.DM_Components(i))) {
+          compiled.Add(id);
+        }
+      }
+      // Read the sheets themselves (opened if needed), not Altium's per-document compile data,
+      // which may leave out exactly the sheets that were not compiled.
+      int onSheets = 0;
+      var missing = new SortedDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+      var onSheet = new Dictionary<string, (string Lcsc, string Footprint)>(StringComparer.OrdinalIgnoreCase);
+      foreach (var (sheet, path) in SchematicSwapper.OpenSheets(data.ProjectPath)) {
+        foreach (var component in SchematicSwapper.SheetComponents(sheet)) {
+          if (SCH.ISch_ComponentHelper.GetState_ComponentKind(component) != TComponentKind.eComponentKind_Standard) {
+            continue;
+          }
+          ++onSheets;
+          string id = LastSegment(component.GetState_UniqueId());
+          if (id != null) {
+            onSheet[id] = (SheetLcsc(component), PadMapping.FootprintModel(component)?.GetState_ModelName()?.Trim());
+          }
+          if (id == null || !compiled.Contains(id)) {
+            string name = Path.GetFileName(path);
+            missing[name] = missing.TryGetValue(name, out int n) ? n + 1 : 1;
+          }
+        }
+      }
+      Log.Info($"Project check of {data.Name}: {flattened.DM_ComponentCount()} compiled component(s), " +
+               $"{onSheets} standard part(s) on the sheets, {missing.Values.Sum()} not in the compiled design" +
+               (missing.Count > 0 ? $" ({string.Join(", ", missing.Select(kv => $"{kv.Key}: {kv.Value}"))})." : "."));
+      CompareWithSheets(data, onSheet);
+      if (missing.Count > 0) {
+        data.Blocking.Add($"{missing.Values.Sum()} part(s) on {string.Join(", ", missing.Keys)} are not in the design " +
+                          "Altium compiled, so they would be missing from the BOM. If a part was just placed, save " +
+                          "the sheet, close and reopen it. If whole sheets are missing, make every sheet part of one " +
+                          "hierarchy (a top sheet with sheet symbols), or set the net identifier scope to Flat or " +
+                          "Global in Project Options. Then check again.");
+      }
+    }
+
+    /// <summary>
+    /// Altium's compiled data can lag behind the sheets: a parameter changed through the API may
+    /// not reach it until the sheet is opened again. The BOM is written from the compiled data, so
+    /// every part's LCSC number and footprint must equal what its sheet says.
+    /// </summary>
+    private static void CompareWithSheets(ProjectData data, Dictionary<string, (string Lcsc, string Footprint)> onSheet) {
+      var differ = new List<string>();
+      foreach (var part in data.Parts.Where(p => p.Fitted)) {
+        string id = part.UniqueIds.FirstOrDefault(onSheet.ContainsKey);
+        if (id == null) {
+          continue;  // left out of the compiled design: reported by the coverage check
+        }
+        var sheet = onSheet[id];
+        string compiledLcsc = (part.Lcsc ?? "").Trim().ToUpperInvariant();
+        string sheetLcsc = (sheet.Lcsc ?? "").Trim().ToUpperInvariant();
+        if (compiledLcsc != sheetLcsc) {
+          differ.Add($"{part.Designator} (LCSC {Show(compiledLcsc)} compiled, {Show(sheetLcsc)} on the sheet)");
+        } else if (!string.Equals((part.Footprint ?? "").Trim(), sheet.Footprint ?? "", StringComparison.OrdinalIgnoreCase)) {
+          differ.Add($"{part.Designator} (footprint {Show(part.Footprint)} compiled, {Show(sheet.Footprint)} on the sheet)");
+        }
+      }
+      if (differ.Count > 0) {
+        Log.Warn($"Project check of {data.Name}: compiled data differs from the sheets for {string.Join("; ", differ)}.");
+        data.Blocking.Add($"Altium's compiled data differs from the sheets for {string.Join("; ", differ.Take(8))}" +
+                          (differ.Count > 8 ? $" and {differ.Count - 8} more" : "") +
+                          ". Save the sheets, close and reopen them (or restart Altium), then check again.");
+      }
+    }
+
+    private static string Show(string value) => string.IsNullOrWhiteSpace(value) ? "none" : value.Trim();
+
+    /// <summary>The LCSC number on a placed part, read from the sheet, by the same rules as the compiled data.</summary>
+    private static string SheetLcsc(SCH.ISch_Component component) =>
+        LcscParameters.Select(n => SCH.ISch_BasicContainerHelper.GetState_SchParameterByName(component, n)?.GetState_Text()?.Trim())
+                      .FirstOrDefault(v => v != null && LcscCode.IsMatch(v));
+
+    /// <summary>
+    /// The unique IDs of a component and its parts, each reduced to its last segment: in the
+    /// compiled design the ID of a part inside a repeated channel is prefixed with its sheet path.
+    /// </summary>
+    private static List<string> UniqueIds(IComponent component) {
+      var ids = new List<string>();
+      void Add(string id) {
+        string last = LastSegment(id);
+        if (last != null) {
+          ids.Add(last);
+        }
+      }
+      if (component == null) {
+        return ids;
+      }
+      Add(component.DM_UniqueId());
+      for (int i = 0; i < component.DM_SubPartCount(); ++i) {
+        Add(component.DM_SubParts(i)?.DM_UniqueId());
+      }
+      return ids;
+    }
+
+    private static string LastSegment(string id) {
+      if (string.IsNullOrWhiteSpace(id)) {
+        return null;
+      }
+      string trimmed = id.Trim().TrimEnd('\\');
+      int slash = trimmed.LastIndexOf('\\');
+      string last = slash >= 0 ? trimmed.Substring(slash + 1) : trimmed;
+      return last.Length == 0 ? null : last;
     }
 
     private static void ApplyVariant(IProjectVariant variant, IComponent component, PlacedPart part, ProjectData data) {
