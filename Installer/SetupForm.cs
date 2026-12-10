@@ -9,7 +9,7 @@ using System.Reflection;
 using System.Security.Principal;
 using System.Windows.Forms;
 
-namespace EasyEdaLoaderPlusSetup {
+namespace JLCeebsSetup {
   /// <summary>
   /// A small, single-window installer in the style of Altium's own extension installers:
   /// pick the Altium installation(s), click Install, restart Altium.

@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media.Imaging;
 
-using EasyEDA_Loader;
+using JLCeebs;
 using Microsoft.Win32;
 using System.Windows.Media.Media3D;
 using HelixToolkit.Wpf;

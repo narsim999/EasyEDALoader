@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-namespace EasyEDA_Loader {
+namespace JLCeebs {
   public class EeSymbolShape {}
   public class EeSymbolPinSettings { public string SpicePinNumber; public double PosX, PosY; }
   public class EeSymbolPinName { public string Text; }

@@ -1,11 +1,11 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Builds EasyEDA Loader+ and its one-file installer.
+    Builds JLCeebs and its one-file installer.
 
 .DESCRIPTION
     Needs the .NET 8 SDK (https://dotnet.microsoft.com/download) and Altium Designer installed.
-    Produces dist\EasyEDA-Loader-Plus-Setup.exe. Run that installer to add the plugin to Altium.
+    Produces dist\JLCeebs-Setup.exe. Run that installer to add the plugin to Altium.
 
 .PARAMETER AltiumSystemDir
     Altium's System folder, used to reference the Altium SDK and DevExpress assemblies.
@@ -37,7 +37,7 @@ if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
 
 Write-Host "Using Altium at $AltiumSystemDir" -ForegroundColor Cyan
 
-dotnet build (Join-Path $PSScriptRoot 'EasyEDA-Loader\EasyEDA-Loader.csproj') -c Release -nologo -v minimal "-p:AltiumSystemDir=$AltiumSystemDir"
+dotnet build (Join-Path $PSScriptRoot 'JLCeebs\JLCeebs.csproj') -c Release -nologo -v minimal "-p:AltiumSystemDir=$AltiumSystemDir"
 if ($LASTEXITCODE -ne 0) { throw 'Plugin build failed.' }
 
 dotnet build (Join-Path $PSScriptRoot 'Installer\Installer.csproj') -c Release -nologo -v minimal
@@ -45,7 +45,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Installer build failed.' }
 
 $dist = Join-Path $PSScriptRoot 'dist'
 New-Item -ItemType Directory -Path $dist -Force | Out-Null
-Copy-Item (Join-Path $PSScriptRoot 'Installer\bin\Release\net48\EasyEDA-Loader-Plus-Setup.exe') $dist -Force
+Copy-Item (Join-Path $PSScriptRoot 'Installer\bin\Release\net48\JLCeebs-Setup.exe') $dist -Force
 
 Write-Host ''
-Write-Host "Done: $dist\EasyEDA-Loader-Plus-Setup.exe" -ForegroundColor Green
+Write-Host "Done: $dist\JLCeebs-Setup.exe" -ForegroundColor Green

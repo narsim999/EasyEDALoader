@@ -7,11 +7,14 @@ using System.Text;
 using System.Xml;
 using Microsoft.Win32;
 
-namespace EasyEdaLoaderPlusSetup {
+namespace JLCeebsSetup {
   /// <summary>One Altium Designer installation that extensions can be installed into.</summary>
   public sealed class AltiumInstallation {
-    public const string PluginFolderName = "EasyEDA-Loader-Plus";
-    public const string PluginHrid = "EasyEDA-Loader-Plus";
+    public const string PluginFolderName = "JLCeebs";
+    public const string PluginHrid = "JLCeebs";
+
+    /// <summary>The plugin's name before it was renamed; an installed copy is replaced.</summary>
+    public const string LegacyName = "EasyEDA-Loader-Plus";
     public const string PluginGuid = "3F6C2A57-8E1B-4C55-9F0B-6D2E8B1E4A21";
     public const string PluginVersionGuid = "A9D47E30-2B6F-4F7A-8C0E-51C6F2D9B7E4";
 
@@ -90,6 +93,7 @@ namespace EasyEdaLoaderPlusSetup {
 
     /// <summary>Copies the plugin files and registers the extension.</summary>
     public void Install(IReadOnlyDictionary<string, byte[]> files, string version) {
+      RemoveLegacyFiles();
       Directory.CreateDirectory(PluginFolder);
       foreach (var file in files) {
         string target = Path.Combine(PluginFolder, file.Key);
@@ -106,8 +110,24 @@ namespace EasyEdaLoaderPlusSetup {
     /// <summary>Unregisters the extension and removes its files.</summary>
     public void Uninstall() {
       UpdateRegistry(add: false, version: null);
+      RemoveLegacyFiles();
       if (Directory.Exists(PluginFolder)) {
         Directory.Delete(PluginFolder, recursive: true);
+      }
+    }
+
+    /// <summary>
+    /// Deletes the files of the plugin under its old name. Its registry entry is removed by
+    /// <see cref="UpdateRegistry"/>, so Altium no longer loads it even if a file cannot be deleted.
+    /// </summary>
+    private void RemoveLegacyFiles() {
+      string legacy = Path.Combine(ExtensionsFolder, LegacyName);
+      try {
+        if (Directory.Exists(legacy)) {
+          Directory.Delete(legacy, recursive: true);
+        }
+      } catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) {
+        // Left behind, unregistered and unused.
       }
     }
 
@@ -124,7 +144,7 @@ namespace EasyEdaLoaderPlusSetup {
       var xml = new XmlDocument { PreserveWhitespace = false };
       xml.Load(RegistryFile);
       var rootElement = xml.DocumentElement;
-      foreach (XmlElement existing in rootElement.SelectNodes("Item[@HRID='" + PluginHrid + "']")) {
+      foreach (XmlElement existing in rootElement.SelectNodes("Item[@HRID='" + PluginHrid + "' or @HRID='" + LegacyName + "']")) {
         rootElement.RemoveChild(existing);
       }
 

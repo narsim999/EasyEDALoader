@@ -1,4 +1,4 @@
-using EasyEDA_Loader; using System; using System.Linq; using System.Collections.Generic;
+using JLCeebs; using System; using System.Linq; using System.Collections.Generic;
 SymbolData Sym(string pins, params string[] polylines) { var s = new SymbolData(); foreach (var p in pins.Split(' ')) { var kv = p.Split('='); s.Shapes.Add(new EeSymbolPin { Settings = { SpicePinNumber = kv[0] }, Name = { Text = kv[1] } }); } foreach (var pl in polylines) s.Shapes.Add(new EeSymbolPolyline { Points = pl }); return s; }
 FootprintData Fp(string pads) { var f = new FootprintData(); foreach (var p in pads.Split(',')) f.Shapes.Add(new EeFootprintPad { Number = p }); return f; }
 PartFacts Mos(string number, string desc = "") { var f = new PartFacts { Category = "Transistors/Thyristors", SubCategory = "MOSFETs", Mpn = "X", Package = "SOT-23", Description = desc }; f.Attributes["Number"] = number; f.Attributes["Drain to Source Voltage"] = "30V"; f.Attributes["Current - Continuous Drain(Id)"] = "5.8A"; return f; }

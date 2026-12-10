@@ -1,4 +1,4 @@
-"""End-to-end check of an EasyEDA Loader+ library against EasyEDA's own pin data.
+"""End-to-end check of a JLCeebs library against EasyEDA's own pin data.
 
 For every imported part it works out, from the saved .SchLib / .PcbLib alone, which footprint
 pad each schematic pin really connects to (pin designators plus the footprint model's pin map),

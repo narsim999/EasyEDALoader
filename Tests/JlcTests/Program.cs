@@ -7,7 +7,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Text;
-using EasyEDA_Loader;
+using JLCeebs;
 using Newtonsoft.Json.Linq;
 
 int failures = 0, passes = 0;

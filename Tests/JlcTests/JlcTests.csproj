@@ -11,10 +11,10 @@
     <Reference Include="Newtonsoft.Json" Condition="'$(NewtonsoftJsonPath)' != ''"><HintPath>$(NewtonsoftJsonPath)</HintPath></Reference>
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="../../EasyEDA-Loader/Parts/EngValue.cs" />
-    <Compile Include="../../EasyEDA-Loader/API/JlcModels.cs" />
-    <Compile Include="../../EasyEDA-Loader/Jlc/*.cs" />
-    <Compile Include="../../EasyEDA-Loader/Import/PolygonPads.cs" />
+    <Compile Include="../../JLCeebs/Parts/EngValue.cs" />
+    <Compile Include="../../JLCeebs/API/JlcModels.cs" />
+    <Compile Include="../../JLCeebs/Jlc/*.cs" />
+    <Compile Include="../../JLCeebs/Import/PolygonPads.cs" />
     <None Include="Data/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

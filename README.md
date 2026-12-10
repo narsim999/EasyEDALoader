@@ -341,7 +341,7 @@ The standalone version is a simple WPF app that draws the primitives to a Canvas
 
 # Installation
 
-There are two ways to install EasyEDA-Loader.
+There are two ways to install JLCeebs.
 
 ## Option 1: Install from a Release Archive (Recommended)
 
@@ -357,7 +357,7 @@ Download the latest release archive from the [Releases](https://github.com/your-
 
 The script will:
 - Automatically discover your Altium Designer installation (no hardcoded GUIDs).
-- Copy plugin files into the correct `Extensions\EasyEDA-Loader` folder.
+- Copy plugin files into the correct `Extensions\JLCeebs` folder.
 - Register the extension in `ExtensionsRegistry.xml`.
 - Prompt if Altium Designer is currently running (use `-Force` to skip the prompt).
 
@@ -430,10 +430,10 @@ The build scripts follow the same deployment pattern as the AltiumMCP extension.
 **Bundled with the plugin:**
 | DLL | Purpose |
 |-----|---------|
-| `EasyEDA-Loader.dll` | The plugin |
-| `EasyEDA-Loader.Ins` | Server manifest |
-| `EasyEDA-Loader.rcs` | Menu resources |
-| `EasyEDA-Loader.dll.config` | Assembly binding redirects |
+| `JLCeebs.dll` | The plugin |
+| `JLCeebs.Ins` | Server manifest |
+| `JLCeebs.rcs` | Menu resources |
+| `JLCeebs.dll.config` | Assembly binding redirects |
 | `Microsoft.Bcl.AsyncInterfaces.dll` | Async/await polyfill |
 | `Newtonsoft.Json.dll` | JSON serialization |
 | `System.Buffers.dll` | Span\<T\> / Memory\<T\> |
@@ -448,4 +448,4 @@ The build scripts follow the same deployment pattern as the AltiumMCP extension.
 `Altium.SDK.dll`, `Altium.SDK.Interfaces.dll`, `Altium.Controls.dll`, `Altium.Controls.Skins.dll`, and all `DevExpress.*.dll` (v22.1).
 
 ## Known Issues
-The 3D model is not places *quite* right, something is still different from the reported translation and the actual. See [EeFootprint3dModel](/EasyEDA-Loader/FootprintShapes/EeFootprint3dModel.cs) for more information and how and where it retrieves model info from.
+The 3D model is not places *quite* right, something is still different from the reported translation and the actual. See [EeFootprint3dModel](/JLCeebs/FootprintShapes/EeFootprint3dModel.cs) for more information and how and where it retrieves model info from.

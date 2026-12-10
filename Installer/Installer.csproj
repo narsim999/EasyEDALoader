@@ -13,7 +13,7 @@
     <TargetFramework>net48</TargetFramework>
     <LangVersion>10.0</LangVersion>
     <AssemblyName>JLCeebs-Setup</AssemblyName>
-    <RootNamespace>EasyEdaLoaderPlusSetup</RootNamespace>
+    <RootNamespace>JLCeebsSetup</RootNamespace>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Version>2.1.0</Version>
@@ -23,7 +23,7 @@
     <Description>Installs the JLCeebs extension into Altium Designer</Description>
     <Company>JLCeebs contributors</Company>
     <Copyright>Copyright © Expired 2025, contributors 2026. GPL-3.0</Copyright>
-    <PluginOutputDir Condition="'$(PluginOutputDir)' == ''">$(MSBuildThisFileDirectory)..\EasyEDA-Loader\bin\$(Configuration)</PluginOutputDir>
+    <PluginOutputDir Condition="'$(PluginOutputDir)' == ''">$(MSBuildThisFileDirectory)..\JLCeebs\bin\$(Configuration)</PluginOutputDir>
     <DebugType>none</DebugType>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
@@ -35,9 +35,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="$(PluginOutputDir)\EasyEDA-Loader-Plus.dll" LogicalName="payload/EasyEDA-Loader-Plus.dll" />
-    <EmbeddedResource Include="$(PluginOutputDir)\EasyEDA-Loader-Plus.Ins" LogicalName="payload/EasyEDA-Loader-Plus.Ins" />
-    <EmbeddedResource Include="$(PluginOutputDir)\EasyEDA-Loader-Plus.rcs" LogicalName="payload/EasyEDA-Loader-Plus.rcs" />
+    <EmbeddedResource Include="$(PluginOutputDir)\JLCeebs.dll" LogicalName="payload/JLCeebs.dll" />
+    <EmbeddedResource Include="$(PluginOutputDir)\JLCeebs.Ins" LogicalName="payload/JLCeebs.Ins" />
+    <EmbeddedResource Include="$(PluginOutputDir)\JLCeebs.rcs" LogicalName="payload/JLCeebs.rcs" />
     <EmbeddedResource Include="$(PluginOutputDir)\Newtonsoft.Json.dll" LogicalName="payload/Newtonsoft.Json.dll" />
   </ItemGroup>
 

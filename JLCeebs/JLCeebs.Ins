@@ -1,0 +1,17 @@
+ClientInsFile 1.0
+
+Server
+    EditorName        = 'JLCeebs'
+    EditorExePath     = 'JLCeebs.dll'
+    EditorDescription = 'Loads JLCPCB/LCSC parts (symbol, footprint, 3D model) from EasyEDA.'
+    Version           = 'Version 2.1.0.0'
+    Date              = '10-December-2026'
+    HelpAboutInfo     = 'JLCeebs - JLCPCB parts for Altium; a fork of EasyEDA Loader by Expired (GPL-3.0).'
+    Copyright         = 'Copyright Expired 2025, contributors 2026'
+    Updates           = 'AdvSch'
+    SystemExtension   = True
+End
+
+Command Name = 'JLCeebsRun'             LongSummary = 'Search JLCPCB/LCSC parts and add them to the library' End
+Command Name = 'JLCeebsApplyTemplates'  LongSummary = 'Re-apply the _TEMPLATE_ symbols to imported parts'     End
+Command Name = 'JLCeebsCheckProject'    LongSummary = 'Check the project with JLCPCB and export the assembly files' End
